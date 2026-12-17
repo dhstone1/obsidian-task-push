@@ -1,0 +1,31 @@
+.tpd-preview {
+  white-space: pre-wrap;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+}
+
+.tpd-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.tpd-row input {
+  min-width: 90px;
+}
+
+.tpd-log {
+  font-size: 12px;
+  font-family: var(--font-monospace);
+}
+
+.tpd-ok { color: var(--text-success); }
+.tpd-fail { color: var(--text-error); }

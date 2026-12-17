@@ -1,0 +1,25 @@
+{
+  "name": "task-push-dingtalk",
+  "version": "0.1.0",
+  "description": "Obsidian 任务提醒推送插件（钉钉）",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck"
+  },
+  "keywords": [
+    "obsidian",
+    "dingtalk",
+    "tasks"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "builtin": "^0.0.0",
+    "esbuild": "^0.24.2",
+    "obsidian": "latest",
+    "tslib": "^2.8.1",
+    "typescript": "^5.7.2"
+  }
+}

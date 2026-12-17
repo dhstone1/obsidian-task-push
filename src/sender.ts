@@ -1,0 +1,237 @@
+import { App, Notice } from "obsidian";
+import type { Channel, Owner, Plan, SendLogEntry, TaskPushSettings, TaskItem } from "./types";
+import { scanVault } from "./scanner";
+import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderSummary, findOwner } from "./render";
+import { sendAppMarkdown, sendGroupMarkdown } from "./dingtalk";
+import { normalizeName, parseHHMM, sleep } from "./util";
+
+export interface MessageOutcome {
+  channel: string;
+  target: string;
+  ok: boolean;
+  code?: string;
+  message?: string;
+}
+
+export interface RunReport {
+  planName: string;
+  scannedFiles: number;
+  taskCount: number;
+  messages: MessageOutcome[];
+  skipped?: string;
+  previews: { target: string; text: string }[];
+}
+
+export interface RunOptions {
+  dryRun?: boolean;
+  manual?: boolean;
+}
+
+function hash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+export function inQuietHours(settings: TaskPushSettings, now: Date): boolean {
+  const q = settings.quietHours;
+  if (!q || !q.enabled) return false;
+  const s = parseHHMM(q.start);
+  const e = parseHHMM(q.end);
+  if (!s || !e) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const sv = s.h * 60 + s.m;
+  const ev = e.h * 60 + e.m;
+  if (sv === ev) return false;
+  return sv < ev ? cur >= sv && cur < ev : cur >= sv || cur < ev;
+}
+
+function pickChannels(settings: TaskPushSettings, plan: Plan, type: "group" | "app"): Channel[] {
+  const all = settings.channels.filter((c) => c.enabled);
+  const scoped = plan.channelIds && plan.channelIds.length ? all.filter((c) => plan.channelIds.includes(c.id)) : all;
+  return scoped.filter((c) => c.type === type);
+}
+
+function log(settings: TaskPushSettings, entry: SendLogEntry): void {
+  settings.logs.unshift(entry);
+  if (settings.logs.length > 500) settings.logs.length = 500;
+}
+
+function managerOwner(settings: TaskPushSettings): Owner | undefined {
+  return settings.owners.find((o) => o.name.trim() === "*");
+}
+
+function filterTasks(plan: Plan, tasks: TaskItem[]): TaskItem[] {
+  const active = tasks.filter((t) => !t.cancelled);
+  if (plan.type === "summary") return active;
+  const open = active.filter((t) => !t.completed);
+  if (plan.type === "overdue") return open.filter((t) => t.overdueDays > 0);
+  return open;
+}
+
+export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, opts: RunOptions = {}): Promise<RunReport> {
+  const now = new Date();
+  const report: RunReport = { planName: plan.name, scannedFiles: 0, taskCount: 0, messages: [], previews: [] };
+
+  const scan = await scanVault(
+    app,
+    plan.scope,
+    settings.ownerRules,
+    settings.suffixOwner !== false,
+    settings.owners.map((o) => o.name)
+  );
+  report.scannedFiles = scan.scannedFiles;
+
+  const rosterNames = new Set(settings.owners.map((o) => normalizeName(o.name)));
+  const unknown = new Set<string>();
+  if (rosterNames.size > 0) {
+    for (const t of scan.tasks) {
+      if (t.owner && !rosterNames.has(normalizeName(t.owner))) {
+        unknown.add(t.owner);
+        t.owner = undefined;
+        t.ownerSource = undefined;
+      }
+    }
+  }
+  if (unknown.size > 0) {
+    log(settings, {
+      at: Date.now(),
+      plan: plan.name,
+      channel: "-",
+      target: "-",
+      ok: false,
+      message: "名册中找不到负责人：" + [...unknown].join("、") + "（已按未分配处理）",
+    });
+  }
+  const tasks = filterTasks(plan, scan.tasks).filter((t) => t.text.trim() !== "");
+  report.taskCount = tasks.length;
+
+  if (!opts.manual && inQuietHours(settings, now)) {
+    report.skipped = "处于静默时段";
+    return report;
+  }
+
+  const ctx = { now, vaultName: app.vault.getName() };
+  const groupChannels = pickChannels(settings, plan, "group");
+  const appChannels = pickChannels(settings, plan, "app");
+  const allowDm = settings.mode === "B" && appChannels.length > 0;
+
+  const deliver = async (channel: Channel, target: string, title: string, text: string, at: { mobiles?: string[]; userIds?: string[] } = {}) => {
+    if (opts.dryRun) {
+      report.previews.push({ target: `${channel.name} → ${target}`, text });
+      return;
+    }
+    const res = channel.type === "group"
+      ? await sendGroupMarkdown(channel, title, text, at)
+      : await sendAppMarkdown(channel, at.userIds || [], title, text);
+    report.messages.push({ channel: channel.name, target, ok: res.ok, code: res.code, message: res.message });
+    log(settings, { at: Date.now(), plan: plan.name, channel: channel.name, target, ok: res.ok, code: res.code, message: res.message });
+    const gap = Math.max(0, settings.sendIntervalMs || 0);
+    if (gap > 0) await sleep(gap);
+  };
+
+  // ---------- 汇总 ----------
+  if (plan.type === "summary") {
+    const text = renderSummary(tasks, ctx, plan.name);
+    const wantsGroup = plan.delivery !== "dm";
+    const wantsDm = plan.delivery !== "group";
+
+    if (wantsGroup && groupChannels.length) {
+      for (const ch of groupChannels) await deliver(ch, "群", plan.name, text);
+    }
+    if (wantsDm && allowDm) {
+      const mgr = managerOwner(settings);
+      if (mgr && mgr.userId) {
+        for (const ch of appChannels) await deliver(ch, mgr.name, plan.name, text, { userIds: [mgr.userId] });
+      } else if (!wantsGroup && groupChannels.length) {
+        for (const ch of groupChannels) await deliver(ch, "群（未配置管理者，已降级）", plan.name, text);
+      }
+    } else if (wantsDm && !allowDm && !wantsGroup) {
+      for (const ch of groupChannels) await deliver(ch, "群（未配置企业应用，已降级）", plan.name, text);
+    }
+    if (report.messages.length === 0 && report.previews.length === 0) {
+      report.skipped = "没有可用通道";
+    }
+    return report;
+  }
+
+  // ---------- 按人分派 / 逾期 ----------
+  const grouped = groupByOwner(tasks);
+  const unassignedName = "__unassigned__";
+  const unassignedTasks = grouped.get(unassignedName) || [];
+  grouped.delete(unassignedName);
+
+  // 未分配任务默认不发送；只有显式选择「发给兜底人」才投递
+  const fallback = managerOwner(settings);
+  if (unassignedTasks.length && plan.unassigned === "fallback" && fallback) {
+    grouped.set(fallback.name, unassignedTasks);
+  }
+
+  const dedupeMs = Math.max(0, settings.dedupeHours || 0) * 3600 * 1000;
+  const dedupeKeyBase = (name: string, list: TaskItem[]) =>
+    hash(plan.id + "|" + normalizeName(name) + "|" + list.map((t) => t.file + ":" + t.line).sort().join(","));
+
+  let sentCount = 0;
+  for (const [name, list] of grouped) {
+    if (list.length === 0 && !plan.sendWhenEmpty) continue;
+
+    const owner = findOwner(settings.owners, name);
+    if (owner && !owner.enabled) continue;
+
+    const text = plan.type === "overdue"
+      ? renderOverdueDigest(name, list, ctx, plan.maxItemsPerPerson)
+      : renderOwnerDigest(name, list, ctx, plan.maxItemsPerPerson);
+
+    const key = dedupeKeyBase(name, list);
+    if (!opts.manual && dedupeMs > 0) {
+      const prev = settings.fingerprints[key];
+      if (prev && Date.now() - prev < dedupeMs) continue;
+    }
+
+    let delivered = false;
+
+    if (plan.delivery !== "group" && allowDm && owner && owner.userId && appChannels.length) {
+      for (const ch of appChannels) {
+        await deliver(ch, name, "任务提醒", text, { userIds: [owner.userId] });
+        delivered = true;
+      }
+    }
+
+    const needGroup = plan.delivery === "group" || !delivered;
+    if (needGroup && groupChannels.length) {
+      const mobile = owner && owner.mobile ? owner.mobile : "";
+      const groupText = mobile ? `${text}\n\n@${mobile}` : text;
+      for (const ch of groupChannels) {
+        await deliver(ch, mobile ? `群@${name}` : `群（${name} 无手机号）`, "任务提醒", groupText, {
+          mobiles: mobile ? [mobile] : undefined,
+        });
+        delivered = true;
+      }
+    }
+
+    if (delivered) {
+      sentCount++;
+      settings.fingerprints[key] = Date.now();
+    }
+  }
+
+  if (sentCount === 0 && report.messages.length === 0 && report.previews.length === 0) {
+    report.skipped = tasks.length === 0
+      ? "没有符合条件的任务"
+      : unassignedTasks.length === tasks.length
+        ? "全部任务未分配负责人，未发送（可在名册或规则中配置归属）"
+        : "全部被去重或静默跳过";
+  }
+  return report;
+}
+
+export function summarizeReport(r: RunReport): string {
+  if (r.skipped) return `${r.planName}：${r.skipped}`;
+  const ok = r.messages.filter((m) => m.ok).length;
+  const fail = r.messages.length - ok;
+  const dry = r.previews.length;
+  const parts = [`${r.planName}：任务 ${r.taskCount} 条`];
+  if (dry) parts.push(`预览 ${dry} 条`);
+  if (r.messages.length) parts.push(`发送成功 ${ok}，失败 ${fail}`);
+  return parts.join("｜");
+}
