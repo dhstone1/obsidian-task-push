@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "minAppVersion": "1.5.0",
   "description": "定时汇总 Obsidian 任务并按负责人推送到钉钉（群机器人 / 企业内部应用私聊）",
-  "author": "37ziyan",
+  "author": "WoWo",
+  "authorUrl": "https://github.com/dhstone1",
   "isDesktopOnly": false
 }
