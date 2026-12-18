@@ -92,11 +92,9 @@ export function renderOwnerDigest(owner: string, tasks: TaskItem[], ctx: RenderC
     ? `${owner}，你有 ${open.length} 项未完成（${overdueCount} 项已逾期）：`
     : `${owner}，你有 ${open.length} 项未完成：`;
   const lines: string[] = [head, ""];
-  const shown = open.slice(0, maxItems);
-  shown.forEach((t, i) => {
-    const flag = t.overdueDays > 0 ? "[逾期] " : "";
-    lines.push(`${i + 1}. ${flag}${truncate(t.text, 60)}${dueLabel(t, ctx.now)}${priorityLabel(t)}`);
-  });
+  const sorted = sortByStatus(open, ctx.now);
+  const shown = sorted.slice(0, maxItems);
+  for (const t of shown) lines.push("• " + buildStatusItem(t, ctx.now, "none", undefined, false).line);
   if (open.length > shown.length) lines.push(`…还有 ${open.length - shown.length} 项，请到 Obsidian 查看`);
   lines.push("");
   lines.push(`—— 任务助手 · ${fmtTime(ctx.now)}`);
@@ -106,9 +104,9 @@ export function renderOwnerDigest(owner: string, tasks: TaskItem[], ctx: RenderC
 export function renderOverdueDigest(owner: string, tasks: TaskItem[], ctx: RenderContext, maxItems = 20): string {
   const open = tasks.filter((t) => !t.completed && !t.cancelled && t.overdueDays > 0);
   const lines: string[] = [`${owner}，你有 ${open.length} 项逾期任务：`, ""];
-  open.slice(0, maxItems).forEach((t, i) => {
-    lines.push(`${i + 1}. ${truncate(t.text, 60)} 截止 ${t.due}（逾期 ${t.overdueDays} 天）`);
-  });
+  for (const t of sortByStatus(open, ctx.now).slice(0, maxItems)) {
+    lines.push("• " + buildStatusItem(t, ctx.now, "none", undefined, false).line);
+  }
   if (open.length > maxItems) lines.push(`…还有 ${open.length - maxItems} 项`);
   lines.push("");
   lines.push(`—— 任务助手 · ${fmtTime(ctx.now)}`);
@@ -149,7 +147,7 @@ export function statusLevelOf(t: TaskItem, now: Date): StatusLevel {
   if (!t.effDate) return "gray";
   const d = parseISODate(t.effDate);
   if (!d) return "gray";
-  const diff = -dayDiff(d, now);
+  const diff = dayDiff(d, now);
   if (diff === 0) return "yellow";
   if (diff > 0 && diff <= 7) return "orange";
   return "gray";
@@ -161,30 +159,43 @@ export interface StatusItem {
   line: string;
 }
 
-export function buildStatusItem(t: TaskItem, now: Date, mentionStyle: "name" | "mobile" | "none" = "name", owner?: Owner): StatusItem {
+export function buildStatusItem(
+  t: TaskItem,
+  now: Date,
+  mentionStyle: "name" | "mobile" | "none" = "name",
+  owner?: Owner,
+  withOwner = true
+): StatusItem {
   const level = statusLevelOf(t, now);
-  const ownerName = t.owner || "未分配";
-  let mention = "";
-  if (mentionStyle === "name") mention = "@" + ownerName;
-  else if (mentionStyle === "mobile" && owner && owner.mobile) mention = "@" + owner.mobile;
-  else mention = ownerName;
-  const tail = "负责：" + mention;
-  let line = "";
-
-  if (level === "red") {
-    line = `${STATUS_META.red.emoji} ${t.text}（已逾期${mmdd(t.effDate || "")}，${tail}）`;
-  } else if (level === "yellow") {
-    line = `${STATUS_META.yellow.emoji} ${t.text} ${t.effDate}（今天到期，${tail}）`;
-  } else if (level === "orange") {
+  const states: string[] = [];
+  if (level === "red") states.push(`已逾期${mmdd(t.effDate || "")}`);
+  else if (level === "yellow") states.push("今天到期");
+  else if (level === "orange") {
     const d = parseISODate(t.effDate || "");
-    const days = d ? -dayDiff(d, now) : 0;
-    line = `${STATUS_META.orange.emoji} ${t.text} ${t.effDate}（还有${days}天到期，${tail}）`;
-  } else if (t.effDate) {
-    line = `${STATUS_META.gray.emoji} ${t.text} ${t.effDate}（${tail}）`;
-  } else {
-    line = `${STATUS_META.gray.emoji} ${t.text}（无期限，${tail}）`;
+    states.push(`还有${d ? dayDiff(d, now) : 0}天到期`);
+  } else if (!t.effDate) states.push("无期限");
+
+  if (withOwner) {
+    const ownerName = t.owner || "未分配";
+    let mention = ownerName;
+    if (mentionStyle === "name") mention = "@" + ownerName;
+    else if (mentionStyle === "mobile" && owner && owner.mobile) mention = "@" + owner.mobile;
+    states.push("负责：" + mention);
   }
+
+  const inner = states.filter((s) => s !== "").join("，");
+  const datePrefix = level === "red" ? "" : t.effDate ? ` ${t.effDate}` : "";
+  const line = `${STATUS_META[level].emoji} ${t.text}${datePrefix}${inner ? `（${inner}）` : ""}`;
   return { task: t, level, line };
+}
+
+export function sortByStatus(tasks: TaskItem[], now: Date): TaskItem[] {
+  return [...tasks].sort((a, b) => {
+    const ra = STATUS_META[statusLevelOf(a, now)].rank;
+    const rb = STATUS_META[statusLevelOf(b, now)].rank;
+    if (ra !== rb) return ra - rb;
+    return (a.effDate || "9999").localeCompare(b.effDate || "9999");
+  });
 }
 
 function baseName(path: string): string {
