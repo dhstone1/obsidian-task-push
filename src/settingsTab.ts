@@ -5,6 +5,7 @@ import { defaultChannel, defaultOwner, defaultPlan } from "./defaults";
 import { ownersToCSV } from "./roster";
 import { ImportRosterModal, PreviewModal } from "./modals";
 import { describeSchedule } from "./schedule";
+import { DEFAULT_TEMPLATES, PLACEHOLDERS } from "./templates";
 import { splitList } from "./util";
 
 export class TaskPushSettingTab extends PluginSettingTab {
@@ -36,6 +37,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
     this.renderBasic();
     this.renderRoster();
     this.renderOwnerRules();
+    this.renderTemplates();
     this.renderChannels();
     this.renderPlans();
     this.renderLogs();
@@ -245,6 +247,48 @@ export class TaskPushSettingTab extends PluginSettingTab {
     });
   }
 
+  private renderTemplates(): void {
+    const { containerEl } = this;
+    const s = this.plugin.settings;
+    new Setting(containerEl).setName("消息模板").setHeading();
+    containerEl.createEl("p", {
+      text: "用 {{占位符}} 拼装正文。留空占位符会被替换成空字符串，多余空行自动合并。",
+      cls: "setting-item-description",
+    });
+
+    const docs = containerEl.createDiv({ cls: "tpd-log" });
+    for (const p of PLACEHOLDERS) {
+      docs.createEl("div", { text: p.key + "  " + p.desc + "  （" + p.where + "）" });
+    }
+
+    const items: [keyof typeof s.templates, string, string][] = [
+      ["status", "状态清单模板", "按「标题（文件）」分组"],
+      ["assign", "个人待办模板", "按人分派，一人一条"],
+      ["overdue", "逾期提醒模板", "只发逾期任务"],
+      ["summary", "汇总日报模板", "统计 + 按人汇总"],
+      ["footer", "页脚模板", "{{footer}} 的内容"],
+    ];
+
+    for (const [key, label, desc] of items) {
+      const setting = new Setting(containerEl).setName(label).setDesc(desc);
+      setting.addButton((b) => {
+        b.setButtonText("恢复默认").onClick(async () => {
+          s.templates[key] = DEFAULT_TEMPLATES[key];
+          await this.save();
+          this.rerender();
+        });
+      });
+      const area = containerEl.createEl("textarea", { cls: "tpd-preview" });
+      area.rows = key === "footer" ? 2 : 8;
+      area.style.width = "100%";
+      area.value = s.templates[key];
+      area.onchange = async () => {
+        s.templates[key] = area.value;
+        await this.save();
+      };
+    }
+  }
+
   private renderChannels(): void {
     const { containerEl } = this;
     const s = this.plugin.settings;
@@ -430,6 +474,24 @@ export class TaskPushSettingTab extends PluginSettingTab {
         d.addOption("fallback", "未分配：发给兜底人");
         d.setValue(p.unassigned).onChange(async (v) => { p.unassigned = v as Plan["unassigned"]; await this.save(); });
       });
+
+      new Setting(box).setName("自定义模板").setDesc("留空则用全局模板；填了就只对这个计划生效")
+        .addButton((b) => {
+          b.setButtonText("清空").onClick(async () => {
+            p.template = "";
+            await this.save();
+            this.rerender();
+          });
+        });
+      const planTpl = box.createEl("textarea", { cls: "tpd-preview" });
+      planTpl.rows = 4;
+      planTpl.style.width = "100%";
+      planTpl.placeholder = "留空使用全局模板";
+      planTpl.value = p.template || "";
+      planTpl.onchange = async () => {
+        p.template = planTpl.value.trim() ? planTpl.value : undefined;
+        await this.save();
+      };
 
       new Setting(box).setName("每人最多条目").addText((t) => {
         t.setValue(String(p.maxItemsPerPerson)).onChange(async (v) => {

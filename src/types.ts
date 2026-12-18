@@ -59,8 +59,17 @@ export interface Plan {
   maxItemsPerPerson: number;
   sendWhenEmpty: boolean;
   unassigned: "list" | "fallback" | "ignore";
+  template?: string;
   enabled: boolean;
   lastRunAt?: number;
+}
+
+export interface MessageTemplateSet {
+  summary: string;
+  assign: string;
+  overdue: string;
+  status: string;
+  footer: string;
 }
 
 export interface SendLogEntry {
@@ -80,6 +89,7 @@ export interface TaskPushSettings {
   channels: Channel[];
   plans: Plan[];
   ownerRules: OwnerRule[];
+  templates: MessageTemplateSet;
   atStyle: "name" | "mobile";
   folderOwners?: { path: string; owner: string }[];
   suffixOwner: boolean;

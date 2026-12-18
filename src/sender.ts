@@ -146,7 +146,13 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
 
   // ---------- 汇总 ----------
   if (plan.type === "summary") {
-    const text = renderSummary(tasks, ctx, plan.name);
+    const text = renderSummary(
+      tasks,
+      ctx,
+      plan.name,
+      plan.template || settings.templates.summary,
+      settings.templates.footer
+    );
     const wantsGroup = plan.delivery !== "dm";
     const wantsDm = plan.delivery !== "group";
 
@@ -175,6 +181,7 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
     const rendered = renderStatusList(listed, ctx, plan.name, {
       mentionStyle: settings.atStyle || "name",
       owners: settings.owners,
+      template: plan.template || settings.templates.status,
     });
     if (rendered.count === 0) {
       report.skipped = "没有符合条件的任务";
@@ -216,9 +223,10 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
     const owner = findOwner(settings.owners, name);
     if (owner && !owner.enabled) continue;
 
+    const tplBody = plan.template || (plan.type === "overdue" ? settings.templates.overdue : settings.templates.assign);
     const text = plan.type === "overdue"
-      ? renderOverdueDigest(name, list, ctx, plan.maxItemsPerPerson)
-      : renderOwnerDigest(name, list, ctx, plan.maxItemsPerPerson);
+      ? renderOverdueDigest(name, list, ctx, plan.maxItemsPerPerson, tplBody, settings.templates.footer)
+      : renderOwnerDigest(name, list, ctx, plan.maxItemsPerPerson, tplBody, settings.templates.footer);
 
     const key = dedupeKeyBase(name, list);
     if (!opts.manual && dedupeMs > 0) {

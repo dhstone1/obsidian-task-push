@@ -1,4 +1,5 @@
 import type { Channel, Owner, OwnerRule, Plan, TaskPushSettings } from "./types";
+import { DEFAULT_TEMPLATES } from "./templates";
 import { uid } from "./util";
 
 export function defaultPlan(name: string, type: Plan["type"], time: string): Plan {
@@ -32,6 +33,7 @@ export function defaultSettings(): TaskPushSettings {
     owners: [],
     channels: [],
     ownerRules: [],
+    templates: { ...DEFAULT_TEMPLATES },
     atStyle: "name",
     suffixOwner: true,
     plans: [defaultPlan("每日待办提醒", "assign", "09:30"), defaultPlan("每日汇总", "summary", "18:30")],
@@ -62,6 +64,7 @@ export function mergeSettings(raw: Partial<TaskPushSettings> | null): TaskPushSe
     owners: raw.owners || [],
     channels: raw.channels || [],
     ownerRules: migrateRules(raw),
+    templates: { ...DEFAULT_TEMPLATES, ...(raw.templates || {}) },
     atStyle: raw.atStyle === "mobile" ? "mobile" : "name",
     suffixOwner: raw.suffixOwner !== false,
     plans: (raw.plans || base.plans).map((p) => ({

@@ -1,6 +1,7 @@
 import type { Owner, RenderContext, TaskItem } from "./types";
 import { PRIORITY_LABEL } from "./taskParser";
 import { dayDiff, fmtTime, normalizeName, parseISODate, truncate, todayISO } from "./util";
+import { applyTemplate, DEFAULT_FOOTER, DEFAULT_TEMPLATES } from "./templates";
 
 function dueLabel(t: TaskItem, now: Date): string {
   if (!t.due) return "";
@@ -46,71 +47,102 @@ export function statsOf(tasks: TaskItem[]): TaskStats {
   return { total: done + open, done, open, overdue, byOwner, unassigned: un };
 }
 
-export function renderSummary(tasks: TaskItem[], ctx: RenderContext, title = "任务日报"): string {
+export function renderSummary(
+  tasks: TaskItem[],
+  ctx: RenderContext,
+  title = "任务日报",
+  tpl = DEFAULT_TEMPLATES.summary,
+  footerTpl = DEFAULT_FOOTER
+): string {
   const s = statsOf(tasks);
-  const lines: string[] = [];
-  lines.push(`### ${title} ${todayISO(ctx.now)}`);
-  lines.push("");
-  lines.push(`> 总任务 ${s.total}｜已完成 ${s.done}｜未完成 ${s.open}｜逾期 ${s.overdue}`);
-  lines.push("");
-  lines.push("**按人汇总**");
-  if (s.byOwner.length === 0) lines.push("- 暂无负责人数据");
+  const byOwner: string[] = [];
+  if (s.byOwner.length === 0) byOwner.push("- 暂无负责人数据");
   for (const o of s.byOwner) {
     const extra = o.overdue > 0 ? `（逾期 ${o.overdue}）` : "";
-    lines.push(`- ${o.name}：完成 ${o.done}，未完成 ${o.open}${extra}`);
+    byOwner.push(`- ${o.name}：完成 ${o.done}，未完成 ${o.open}${extra}`);
   }
   if (s.unassigned.done + s.unassigned.open > 0) {
-    lines.push(`- 未分配：完成 ${s.unassigned.done}，未完成 ${s.unassigned.open}${s.unassigned.overdue > 0 ? `（逾期 ${s.unassigned.overdue}）` : ""}`);
+    const u = s.unassigned;
+    byOwner.push(`- 未分配：完成 ${u.done}，未完成 ${u.open}${u.overdue > 0 ? `（逾期 ${u.overdue}）` : ""}`);
   }
 
   const doneToday = tasks.filter((t) => t.completed && t.doneAt === todayISO(ctx.now));
+  const todayBlock: string[] = [];
   if (doneToday.length) {
-    lines.push("");
-    lines.push("**今日完成**");
-    for (const t of doneToday.slice(0, 15)) lines.push(`- ${t.owner || "未分配"}：${truncate(t.text, 40)}`);
+    todayBlock.push("**今日完成**");
+    for (const t of doneToday.slice(0, 15)) todayBlock.push(`- ${t.owner || "未分配"}：${truncate(t.text, 40)}`);
   }
 
   const overdue = tasks.filter((t) => !t.completed && !t.cancelled && t.overdueDays > 0);
+  const overdueBlock: string[] = [];
   if (overdue.length) {
-    lines.push("");
-    lines.push("**逾期未完成**");
+    overdueBlock.push("**逾期未完成**");
     for (const t of overdue.slice(0, 15)) {
-      lines.push(`- ${t.owner || "未分配"}：${truncate(t.text, 40)} 截止 ${t.due}（逾期 ${t.overdueDays} 天）`);
+      overdueBlock.push(`- ${t.owner || "未分配"}：${truncate(t.text, 40)} 截止 ${t.effDate || t.due}（逾期 ${t.overdueDays} 天）`);
     }
-    if (overdue.length > 15) lines.push(`- …另有 ${overdue.length - 15} 项逾期任务`);
+    if (overdue.length > 15) overdueBlock.push(`- …另有 ${overdue.length - 15} 项逾期任务`);
   }
 
-  lines.push("");
-  lines.push(`由任务助手生成 · ${fmtTime(ctx.now)}`);
-  return lines.join("\n");
+  const footer = applyTemplate(footerTpl, { time: fmtTime(ctx.now), date: todayISO(ctx.now), title });
+  return applyTemplate(tpl, {
+    title,
+    date: todayISO(ctx.now),
+    time: fmtTime(ctx.now),
+    footer,
+    summaryLine: `总任务 ${s.total}｜已完成 ${s.done}｜未完成 ${s.open}｜逾期 ${s.overdue}`,
+    total: String(s.total),
+    done: String(s.done),
+    open: String(s.open),
+    overdue: String(s.overdue),
+    byOwner: byOwner.join("\n"),
+    todayDone: todayBlock.join("\n"),
+    overdueList: overdueBlock.join("\n"),
+  });
 }
 
-export function renderOwnerDigest(owner: string, tasks: TaskItem[], ctx: RenderContext, maxItems = 20): string {
+function digestVars(owner: string, list: TaskItem[], open: TaskItem[], ctx: RenderContext, maxItems: number, footerTpl: string) {
+  const items = sortByStatus(list, ctx.now)
+    .slice(0, maxItems)
+    .map((t) => "• " + buildStatusItem(t, ctx.now, "none", undefined, false).line);
+  const rest = open.length - items.length;
+  return {
+    owner,
+    count: String(open.length),
+    overdueCount: String(open.filter((t) => t.overdueDays > 0).length),
+    items: items.join("\n"),
+    more: rest > 0 ? `…还有 ${rest} 项，请到 Obsidian 查看` : "",
+    date: todayISO(ctx.now),
+    time: fmtTime(ctx.now),
+    footer: applyTemplate(footerTpl, { time: fmtTime(ctx.now), date: todayISO(ctx.now), owner }),
+  };
+}
+
+export function renderOwnerDigest(
+  owner: string,
+  tasks: TaskItem[],
+  ctx: RenderContext,
+  maxItems = 20,
+  tpl = DEFAULT_TEMPLATES.assign,
+  footerTpl = DEFAULT_FOOTER
+): string {
   const open = tasks.filter((t) => !t.completed && !t.cancelled);
   const overdueCount = open.filter((t) => t.overdueDays > 0).length;
-  const head = overdueCount > 0
-    ? `${owner}，你有 ${open.length} 项未完成（${overdueCount} 项已逾期）：`
-    : `${owner}，你有 ${open.length} 项未完成：`;
-  const lines: string[] = [head, ""];
-  const sorted = sortByStatus(open, ctx.now);
-  const shown = sorted.slice(0, maxItems);
-  for (const t of shown) lines.push("• " + buildStatusItem(t, ctx.now, "none", undefined, false).line);
-  if (open.length > shown.length) lines.push(`…还有 ${open.length - shown.length} 项，请到 Obsidian 查看`);
-  lines.push("");
-  lines.push(`—— 任务助手 · ${fmtTime(ctx.now)}`);
-  return lines.join("\n");
+  const vars = digestVars(owner, open, open, ctx, maxItems, footerTpl);
+  const overdueNote = overdueCount > 0 ? `（${overdueCount} 项已逾期）` : "";
+  return applyTemplate(tpl, { ...vars, overdueNote, title: "任务提醒" });
 }
 
-export function renderOverdueDigest(owner: string, tasks: TaskItem[], ctx: RenderContext, maxItems = 20): string {
+export function renderOverdueDigest(
+  owner: string,
+  tasks: TaskItem[],
+  ctx: RenderContext,
+  maxItems = 20,
+  tpl = DEFAULT_TEMPLATES.overdue,
+  footerTpl = DEFAULT_FOOTER
+): string {
   const open = tasks.filter((t) => !t.completed && !t.cancelled && t.overdueDays > 0);
-  const lines: string[] = [`${owner}，你有 ${open.length} 项逾期任务：`, ""];
-  for (const t of sortByStatus(open, ctx.now).slice(0, maxItems)) {
-    lines.push("• " + buildStatusItem(t, ctx.now, "none", undefined, false).line);
-  }
-  if (open.length > maxItems) lines.push(`…还有 ${open.length - maxItems} 项`);
-  lines.push("");
-  lines.push(`—— 任务助手 · ${fmtTime(ctx.now)}`);
-  return lines.join("\n");
+  const vars = digestVars(owner, open, open, ctx, maxItems, footerTpl);
+  return applyTemplate(tpl, { ...vars, overdueNote: "", title: "逾期提醒" });
 }
 
 export function groupByOwner(tasks: TaskItem[]): Map<string, TaskItem[]> {
@@ -213,7 +245,7 @@ export function renderStatusList(
   tasks: TaskItem[],
   ctx: RenderContext,
   title: string,
-  opts: { mentionStyle?: "name" | "mobile" | "none"; owners?: Owner[] } = {}
+  opts: { mentionStyle?: "name" | "mobile" | "none"; owners?: Owner[]; template?: string } = {}
 ): StatusGroupResult {
   const mentionStyle = opts.mentionStyle || "name";
   const owners = opts.owners || [];
@@ -247,13 +279,21 @@ export function renderStatusList(
     });
   }
 
-  const lines: string[] = [];
-  lines.push(`📡 ${title}（责任人提醒）（${todayISO(ctx.now)}）`);
+  const blocks: string[] = [];
   for (const g of sorted) {
-    lines.push(g.heading ? `${g.heading}（${g.file}）` : g.file);
-    lines.push("");
-    for (const item of g.items) lines.push(`• ${item.line}`);
+    const inner: string[] = [g.heading ? `${g.heading}（${g.file}）` : g.file, ""];
+    for (const item of g.items) inner.push(`• ${item.line}`);
+    blocks.push(inner.join("\n"));
   }
 
-  return { text: lines.join("\n"), mentioned: [...mentioned], count: open.length };
+  const text = applyTemplate(opts.template || DEFAULT_TEMPLATES.status, {
+    title,
+    date: todayISO(ctx.now),
+    time: fmtTime(ctx.now),
+    count: String(open.length),
+    groups: blocks.join("\n"),
+    footer: "",
+  });
+
+  return { text, mentioned: [...mentioned], count: open.length };
 }
