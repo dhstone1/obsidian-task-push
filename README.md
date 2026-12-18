@@ -2,7 +2,8 @@
 
 把 Obsidian 里的任务按负责人拆分，定时推送到钉钉群或私聊。
 
-> 支持 [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) 的任务语法，只读解析，不修改你的笔记。
+> 支持 [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) 的任务语法，只读解析，不修改你的笔记。  
+> **仅支持桌面端**（Windows / macOS / Linux），移动端后台会被系统挂起，无法保证定时推送。
 
 ## 特性
 
