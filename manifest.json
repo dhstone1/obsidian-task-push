@@ -1,7 +1,7 @@
 {
   "id": "task-push-dingtalk",
   "name": "Task Push (DingTalk)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "定时汇总 Obsidian 任务并按负责人推送到钉钉（群机器人 / 企业内部应用私聊）",
   "author": "WoWo",
