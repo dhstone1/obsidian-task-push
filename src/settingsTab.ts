@@ -1,6 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type TaskPushPlugin from "./main";
-import type { Channel, Plan } from "./types";
+import type { Plan } from "./types";
 import { defaultChannel, defaultOwner, defaultPlan } from "./defaults";
 import { ownersToCSV } from "./roster";
 import { ImportRosterModal, PreviewModal } from "./modals";
@@ -32,7 +32,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
   private renderAll(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h1", { text: "任务助手（钉钉）" });
+    new Setting(containerEl).setName("任务助手（钉钉）").setHeading();
     containerEl.createEl("p", { text: "定时汇总 Obsidian 任务，按负责人推送到钉钉群或私聊。", cls: "setting-item-description" });
     this.renderBasic();
     this.renderRoster();
@@ -56,7 +56,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       if (scrollable && el.scrollHeight > el.clientHeight) return el;
       el = el.parentElement;
     }
-    return (this.containerEl.parentElement as HTMLElement) || null;
+    return this.containerEl.parentElement;
   }
 
   /** 兼容旧调用：重建设置页（滚动位置由 display 保留） */
@@ -237,7 +237,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         const input = row.createEl("input", { type: "text" });
         input.value = value;
         input.placeholder = ph;
-        input.style.minWidth = "200px";
+        input.addClass("tpd-input");
         input.onchange = async () => { onChange(input.value.trim()); await this.save(); };
       };
       mk(rule.value, rule.type === "folder" ? "文件夹路径，如 工作/刘斌" : "标签，如 #刘斌", (v) => { rule.value = v; });
@@ -280,7 +280,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
       const area = containerEl.createEl("textarea", { cls: "tpd-preview" });
       area.rows = key === "footer" ? 2 : 8;
-      area.style.width = "100%";
+      area.addClass("tpd-full");
       area.value = s.templates[key];
       area.onchange = async () => {
         s.templates[key] = area.value;
@@ -305,10 +305,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
     s.channels.forEach((ch, idx) => {
       const box = containerEl.createDiv();
-      box.style.border = "1px solid var(--background-modifier-border)";
-      box.style.borderRadius = "8px";
-      box.style.padding = "10px";
-      box.style.marginBottom = "10px";
+      box.addClass("tpd-box");
       const head = new Setting(box).setName("通道 " + (idx + 1));
       head.addText((t) => {
         t.setPlaceholder("名称").setValue(ch.name).onChange(async (v) => { ch.name = v; await this.save(); });
@@ -380,10 +377,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
     s.plans.forEach((p, idx) => {
       const box = containerEl.createDiv();
-      box.style.border = "1px solid var(--background-modifier-border)";
-      box.style.borderRadius = "8px";
-      box.style.padding = "10px";
-      box.style.marginBottom = "10px";
+      box.addClass("tpd-box");
 
       const head = new Setting(box).setName("计划 " + (idx + 1));
       head.addText((t) => {
@@ -485,7 +479,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       const planTpl = box.createEl("textarea", { cls: "tpd-preview" });
       planTpl.rows = 4;
-      planTpl.style.width = "100%";
+      planTpl.addClass("tpd-full");
       planTpl.placeholder = "留空使用全局模板";
       planTpl.value = p.template || "";
       planTpl.onchange = async () => {
@@ -503,10 +497,10 @@ export class TaskPushSettingTab extends PluginSettingTab {
       const usable = s.channels.filter((c) => c.enabled && (p.channelIds.length === 0 || p.channelIds.includes(c.id)));
       if (s.channels.length === 0) {
         const warn = box.createEl("div", { text: "尚未配置通道，该计划无法发送" });
-        warn.style.color = "var(--text-error)";
+        warn.addClass("tpd-err");
       } else if (usable.length === 0) {
         const warn = box.createEl("div", { text: "没有可用通道：勾选的通道都已停用，该计划不会发送" });
-        warn.style.color = "var(--text-error)";
+        warn.addClass("tpd-err");
       }
       box.createEl("div", { text: "使用通道（不勾选表示所有启用通道）", cls: "setting-item-description" });
       s.channels.forEach((ch) => {

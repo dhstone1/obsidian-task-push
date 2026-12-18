@@ -1,4 +1,34 @@
-# Task Push (DingTalk) · Obsidian 任务助手
+# Task Push (DingTalk)
+
+Push your Obsidian tasks to DingTalk on a schedule — either to a group bot, or as a private message from an enterprise app robot.
+
+- **Scheduled digests**: daily / weekly / cron, summarizing totals, completed and overdue tasks
+- **Per-owner dispatch**: one message per person, starting with their name
+- **Status list**: tasks grouped by file and heading, marked 🔴 overdue / 🟡 due today / 🟠 due in 7 days / ⚪ no due date, with the owner
+- **Two DingTalk channels**: group webhook (with HMAC signing) and enterprise app robot for direct messages
+- **Owner detection**: inline `#owner/name`, trailing `@name`, file tags, or folder rules
+- **Customizable templates** with `{{placeholders}}`
+- **Desktop only**: scheduled delivery needs Obsidian running
+
+### Install
+
+1. Download `main.js`, `manifest.json`, `styles.css` from the latest release
+2. Put them in `<vault>/.obsidian/plugins/task-push-dingtalk/`
+3. Enable **Task Push (DingTalk)** in Settings → Community plugins
+
+### Quick start
+
+1. Add a DingTalk group bot (group → settings → bots → custom bot → copy webhook), paste it into the plugin settings
+2. Fill in the roster (name / mobile / DingTalk userId), or import a CSV
+3. Tag tasks with `#owner/name`, then hit **Preview** and **Run now**
+
+### Network use
+
+The plugin talks only to DingTalk endpoints (`oapi.dingtalk.com`, `api.dingtalk.com`) when you configure a channel and a push runs. No telemetry. Credentials are stored in `data.json` inside the plugin folder; never commit that file.
+
+---
+
+## 中文说明
 
 把 Obsidian 里的任务按负责人拆分，定时推送到钉钉群或私聊。
 

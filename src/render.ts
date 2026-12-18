@@ -1,19 +1,6 @@
 import type { Owner, RenderContext, TaskItem } from "./types";
-import { PRIORITY_LABEL } from "./taskParser";
 import { dayDiff, fmtTime, normalizeName, parseISODate, truncate, todayISO } from "./util";
 import { applyTemplate, DEFAULT_FOOTER, DEFAULT_TEMPLATES } from "./templates";
-
-function dueLabel(t: TaskItem, now: Date): string {
-  if (!t.due) return "";
-  if (t.overdueDays > 0) return ` 截止 ${t.due}（逾期 ${t.overdueDays} 天）`;
-  if (t.due === todayISO(now)) return " 今天到期";
-  return ` 截止 ${t.due}`;
-}
-
-function priorityLabel(t: TaskItem): string {
-  const p = PRIORITY_LABEL[t.priority];
-  return p ? ` [${p}]` : "";
-}
 
 export interface TaskStats {
   total: number;

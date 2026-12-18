@@ -2,7 +2,7 @@ import { App, TFile } from "obsidian";
 import type { OwnerRule, PlanScope, TaskItem } from "./types";
 import { parseFile } from "./taskParser";
 
-const DEFAULT_EXCLUDE = [".obsidian/", ".trash/", ".git/", "node_modules/"];
+const DEFAULT_EXCLUDE = [".trash/", ".git/", "node_modules/"];
 
 function inFolders(path: string, folders: string[]): boolean {
   if (folders.length === 0) return true;
@@ -53,7 +53,8 @@ export async function scanVault(
   ,rosterNames: string[] = []
 ): Promise<ScanResult> {
   const files = app.vault.getMarkdownFiles();
-  const exclude = DEFAULT_EXCLUDE.concat(scope.excludeFolders || []);
+  const configDir = (app.vault.configDir || ".obsidian").replace(/^\/+|\/+$/g, "") + "/";
+  const exclude = [configDir].concat(DEFAULT_EXCLUDE, scope.excludeFolders || []);
   const excludeTags = (scope.excludeTags || []).map(normTag);
   const includeTags = (scope.tags || []).map(normTag);
   const all: TaskItem[] = [];

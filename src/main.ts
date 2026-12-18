@@ -1,7 +1,7 @@
 import { Notice, Plugin } from "obsidian";
 import { mergeSettings } from "./defaults";
 import { TaskPushSettingTab } from "./settingsTab";
-import type { Channel, Plan, SendResult, TaskPushSettings } from "./types";
+import type { Plan, SendResult, TaskPushSettings } from "./types";
 import { inQuietHours, runPlan, summarizeReport } from "./sender";
 import type { RunReport } from "./sender";
 import { describeSchedule, lastScheduledAt, nextScheduledAt } from "./schedule";

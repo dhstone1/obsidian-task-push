@@ -1,7 +1,6 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import type { Owner } from "./types";
 import { parseRoster, mergeOwners } from "./roster";
-import type { MergePolicy } from "./roster";
 
 export interface OwnersMergeResult {
   owners: Owner[];
@@ -58,7 +57,7 @@ export class ImportRosterModal extends Modal {
 
     const area = contentEl.createEl("textarea", { cls: "tpd-preview" });
     area.rows = 12;
-    area.style.width = "100%";
+    area.addClass("tpd-full");
     area.placeholder = "姓名,手机号,钉钉用户ID,部门,是否启用,备注\n张三,13800000000,manager1234,研发,是,";
     area.oninput = () => { this.text = area.value; };
 

@@ -10,6 +10,17 @@
   background: var(--background-secondary);
 }
 
+.tpd-full { width: 100%; }
+
+.tpd-input { min-width: 200px; }
+
+.tpd-box {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
 .tpd-row {
   display: flex;
   gap: 6px;
@@ -18,9 +29,7 @@
   flex-wrap: wrap;
 }
 
-.tpd-row input {
-  min-width: 90px;
-}
+.tpd-row input { min-width: 90px; }
 
 .tpd-log {
   font-size: 12px;
@@ -29,3 +38,4 @@
 
 .tpd-ok { color: var(--text-success); }
 .tpd-fail { color: var(--text-error); }
+.tpd-err { color: var(--text-error); }

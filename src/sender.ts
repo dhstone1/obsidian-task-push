@@ -1,4 +1,4 @@
-import { App, Notice } from "obsidian";
+import { App } from "obsidian";
 import type { Channel, Owner, Plan, SendLogEntry, TaskPushSettings, TaskItem } from "./types";
 import { scanVault } from "./scanner";
 import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderStatusList, renderSummary, findOwner } from "./render";
