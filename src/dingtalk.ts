@@ -147,14 +147,18 @@ export async function sendAppMarkdown(ch: Channel, userIds: string[], title: str
   }
 }
 
-export async function testChannel(ch: Channel): Promise<SendResult> {
+export async function testChannel(ch: Channel, testUserIds: string[] = []): Promise<SendResult> {
   const title = "任务助手 · 连通性测试";
   const text = ["### 任务助手 · 连通性测试", "", "> 收到这条消息说明通道配置可用。", "", "时间：" + new Date().toLocaleString("zh-CN")].join("\n");
   if (ch.type === "group") return sendGroupMarkdown(ch, title, text);
   if (ch.type === "app") {
-    const probe = ch as Channel & { testUserId?: string };
-    const uid = (probe.testUserId || "").trim();
-    if (!uid) return { ok: false, code: "no-receiver", message: "企业内部应用需要填写测试接收人 userId" };
+    if (!ch.clientId || !ch.clientSecret) {
+      return { ok: false, code: "no-credential", message: "请先填写 Client ID 与 Client Secret" };
+    }
+    const uid = testUserIds.filter(Boolean)[0];
+    if (!uid) {
+      return { ok: false, code: "no-receiver", message: "企业内部应用需要至少一个人填好了「钉钉用户ID」作为测试接收人" };
+    }
     return sendAppMarkdown(ch, [uid], title, text);
   }
   return { ok: false, code: "unknown", message: "未知通道类型" };

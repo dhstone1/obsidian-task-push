@@ -154,7 +154,8 @@ export default class TaskPushPlugin extends Plugin {
   async testChannelById(id: string): Promise<SendResult> {
     const ch = this.settings.channels.find((c) => c.id === id);
     if (!ch) return { ok: false, message: "通道不存在" };
-    return await testChannel(ch);
+    const userIds = this.settings.owners.map((o) => o.userId || "").filter(Boolean);
+    return await testChannel(ch, userIds);
   }
 
   private async testAllChannels(): Promise<void> {
@@ -164,7 +165,8 @@ export default class TaskPushPlugin extends Plugin {
       return;
     }
     for (const ch of list) {
-      const res: SendResult = await testChannel(ch);
+      const userIds = this.settings.owners.map((o) => o.userId || "").filter(Boolean);
+      const res: SendResult = await testChannel(ch, userIds);
       new Notice(ch.name + "：" + (res.ok ? "成功" : "失败 " + (res.message || res.code)), 5000);
     }
   }
