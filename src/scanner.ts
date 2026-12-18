@@ -53,7 +53,7 @@ export async function scanVault(
   ,rosterNames: string[] = []
 ): Promise<ScanResult> {
   const files = app.vault.getMarkdownFiles();
-  const configDir = (app.vault.configDir || ".obsidian").replace(/^\/+|\/+$/g, "") + "/";
+  const configDir = app.vault.configDir.replace(/^\/+|\/+$/g, "") + "/";
   const exclude = [configDir].concat(DEFAULT_EXCLUDE, scope.excludeFolders || []);
   const excludeTags = (scope.excludeTags || []).map(normTag);
   const includeTags = (scope.tags || []).map(normTag);

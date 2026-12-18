@@ -167,7 +167,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
 
     const table = containerEl.createDiv();
-    table.createEl("div", { text: "姓名 ｜ 手机号 ｜ 钉钉用户ID ｜ 部门 ｜ 启用", cls: "setting-item-description" });
+    table.createDiv({ text: "姓名 ｜ 手机号 ｜ 钉钉用户ID ｜ 部门 ｜ 启用", cls: "setting-item-description" });
 
     s.owners.forEach((o, idx) => {
       const row = table.createDiv({ cls: "tpd-row" });
@@ -258,7 +258,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
     const docs = containerEl.createDiv({ cls: "tpd-log" });
     for (const p of PLACEHOLDERS) {
-      docs.createEl("div", { text: p.key + "  " + p.desc + "  （" + p.where + "）" });
+      docs.createDiv({ text: p.key + "  " + p.desc + "  （" + p.where + "）" });
     }
 
     const items: [keyof typeof s.templates, string, string][] = [
@@ -496,13 +496,13 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
       const usable = s.channels.filter((c) => c.enabled && (p.channelIds.length === 0 || p.channelIds.includes(c.id)));
       if (s.channels.length === 0) {
-        const warn = box.createEl("div", { text: "尚未配置通道，该计划无法发送" });
+        const warn = box.createDiv({ text: "尚未配置通道，该计划无法发送" });
         warn.addClass("tpd-err");
       } else if (usable.length === 0) {
-        const warn = box.createEl("div", { text: "没有可用通道：勾选的通道都已停用，该计划不会发送" });
+        const warn = box.createDiv({ text: "没有可用通道：勾选的通道都已停用，该计划不会发送" });
         warn.addClass("tpd-err");
       }
-      box.createEl("div", { text: "使用通道（不勾选表示所有启用通道）", cls: "setting-item-description" });
+      box.createDiv({ text: "使用通道（不勾选表示所有启用通道）", cls: "setting-item-description" });
       s.channels.forEach((ch) => {
         new Setting(box)
           .setName(ch.name + (ch.enabled ? "" : "（已停用）"))
@@ -551,11 +551,11 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
     const box = containerEl.createDiv({ cls: "tpd-log" });
     if (s.logs.length === 0) {
-      box.createEl("div", { text: "暂无记录" });
+      box.createDiv({ text: "暂无记录" });
       return;
     }
     for (const entry of s.logs.slice(0, 50)) {
-      const line = box.createEl("div");
+      const line = box.createDiv();
       const time = new Date(entry.at).toLocaleString("zh-CN");
       line.setText(time + "  " + entry.plan + "  →  " + entry.channel + " / " + entry.target + "  " + (entry.ok ? "成功" : "失败") + (entry.message ? "：" + entry.message : ""));
       line.addClass(entry.ok ? "tpd-ok" : "tpd-fail");
