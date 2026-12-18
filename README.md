@@ -138,9 +138,22 @@ node scripts/install.mjs "E:\path\to\vault"   # 可选：直接装进库里
 | 单聊（≤20 人） | `POST https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend` |
 | 手机号→userId | `POST https://oapi.dingtalk.com/topapi/v2/user/getbymobile` |
 
+## 网络与数据
+
+插件只在**你配置了通道并触发推送**时发起网络请求，不包含任何遥测或统计。
+
+| 远程服务 | 用途 | 发送内容 |
+| --- | --- | --- |
+| `oapi.dingtalk.com/robot/send` | 群机器人推送 | 消息正文 |
+| `api.dingtalk.com/v1.0/robot/oToMessages/batchSend` | 企业内部应用私聊 | 消息正文、接收人 userId |
+| `api.dingtalk.com/v1.0/oauth2/accessToken` | 换取应用访问凭证 | Client ID / Secret |
+| `oapi.dingtalk.com/topapi/v2/user/getbymobile` | 手机号换 userId | 手机号 |
+
+插件**不读取** Obsidian 库以外的任何文件，也不会上传你的笔记原文；只有渲染后的提醒文本会发往钉钉。
+
 ## 数据安全
 
-凭证明文保存在 `<库>/.obsidian/plugins/task-push-dingtalk/data.json`，**已被 `.gitignore` 排除，切勿提交**。
+凭证（Webhook、加签密钥、Client Secret）以明文保存在 `<库>/.obsidian/plugins/task-push-dingtalk/data.json`，该文件已被 `.gitignore` 排除，**切勿提交到 Git 或分享**。
 
 ## 开发
 
