@@ -16,6 +16,19 @@ export class TaskPushSettingTab extends PluginSettingTab {
   }
 
   display(): void {
+    const host = this.findScrollHost();
+    const top = host ? host.scrollTop : 0;
+    this.renderAll();
+    const restore = () => {
+      if (host) host.scrollTop = top;
+      if (this.containerEl) this.containerEl.scrollTop = top;
+    };
+    restore();
+    window.requestAnimationFrame(restore);
+    window.setTimeout(restore, 60);
+  }
+
+  private renderAll(): void {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h1", { text: "任务助手（钉钉）" });
@@ -30,6 +43,23 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private async save(): Promise<void> {
     await this.plugin.saveSettings();
+  }
+
+  /** 找到设置页真正的滚动容器 */
+  private findScrollHost(): HTMLElement | null {
+    let el: HTMLElement | null = this.containerEl;
+    for (let i = 0; i < 8 && el; i++) {
+      const style = window.getComputedStyle(el);
+      const scrollable = style.overflowY === "auto" || style.overflowY === "scroll";
+      if (scrollable && el.scrollHeight > el.clientHeight) return el;
+      el = el.parentElement;
+    }
+    return (this.containerEl.parentElement as HTMLElement) || null;
+  }
+
+  /** 兼容旧调用：重建设置页（滚动位置由 display 保留） */
+  private rerender(): void {
+    this.display();
   }
 
   private renderBasic(): void {
@@ -113,7 +143,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         b.setButtonText("新增").onClick(async () => {
           s.owners.push(defaultOwner());
           await this.save();
-          this.display();
+          this.rerender();
         });
       })
       .addButton((b) => {
@@ -121,7 +151,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
           new ImportRosterModal(this.app, s.owners, async (owners) => {
             s.owners = owners;
             await this.save();
-            this.display();
+            this.rerender();
           }).open();
         });
       })
@@ -153,7 +183,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       toggle.checked = o.enabled;
       toggle.onchange = async () => { o.enabled = toggle.checked; await this.save(); };
       const del = row.createEl("button", { text: "删除" });
-      del.onclick = async () => { s.owners.splice(idx, 1); await this.save(); this.display(); };
+      del.onclick = async () => { s.owners.splice(idx, 1); await this.save(); this.rerender(); };
     });
   }
 
@@ -183,7 +213,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         b.setButtonText("新增规则").onClick(async () => {
           s.ownerRules.push({ type: "folder", value: "", owner: "" });
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
 
@@ -198,7 +228,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       typeSel.onchange = async () => {
         rule.type = typeSel.value as "folder" | "tag";
         await this.save();
-        this.display();
+        this.rerender();
       };
 
       const mk = (value: string, ph: string, onChange: (v: string) => void) => {
@@ -211,7 +241,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       mk(rule.value, rule.type === "folder" ? "文件夹路径，如 工作/刘斌" : "标签，如 #刘斌", (v) => { rule.value = v; });
       mk(rule.owner, "负责人姓名", (v) => { rule.owner = v; });
       const del = row.createEl("button", { text: "删除" });
-      del.onclick = async () => { s.ownerRules.splice(idx, 1); await this.save(); this.display(); };
+      del.onclick = async () => { s.ownerRules.splice(idx, 1); await this.save(); this.rerender(); };
     });
   }
 
@@ -225,7 +255,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         b.setButtonText("新增通道").onClick(async () => {
           s.channels.push(defaultChannel());
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
 
@@ -244,7 +274,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         d.setValue(ch.type).onChange(async (v) => {
           ch.type = v as "group" | "app";
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
       head.addToggle((t) => {
@@ -259,7 +289,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
       head.addButton((b) => {
-        b.setButtonText("删除").onClick(async () => { s.channels.splice(idx, 1); await this.save(); this.display(); });
+        b.setButtonText("删除").onClick(async () => { s.channels.splice(idx, 1); await this.save(); this.rerender(); });
       });
 
       if (ch.type === "group") {
@@ -300,7 +330,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         b.setButtonText("新增计划").onClick(async () => {
           s.plans.push(defaultPlan("新计划", "assign", "09:30"));
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
 
@@ -332,7 +362,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         d.setValue(p.schedule.mode).onChange(async (v) => {
           p.schedule.mode = v as Plan["schedule"]["mode"];
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
       timeRow.addText((t) => {
@@ -362,7 +392,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         d.setValue(p.scope.mode).onChange(async (v) => {
           p.scope.mode = v as Plan["scope"]["mode"];
           await this.save();
-          this.display();
+          this.rerender();
         });
       });
 
@@ -424,7 +454,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
             t.setValue(p.channelIds.includes(ch.id)).onChange(async (v) => {
               p.channelIds = v ? Array.from(new Set([...p.channelIds, ch.id])) : p.channelIds.filter((x) => x !== ch.id);
               await this.save();
-              this.display();
+              this.rerender();
             });
           });
       });
@@ -448,7 +478,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
       actions.addButton((b) => {
-        b.setButtonText("删除").onClick(async () => { s.plans.splice(idx, 1); await this.save(); this.display(); });
+        b.setButtonText("删除").onClick(async () => { s.plans.splice(idx, 1); await this.save(); this.rerender(); });
       });
     });
   }
@@ -460,7 +490,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       .setName("发送日志")
       .setDesc("最近 50 条")
       .addButton((b) => {
-        b.setButtonText("清空").onClick(async () => { s.logs = []; await this.save(); this.display(); });
+        b.setButtonText("清空").onClick(async () => { s.logs = []; await this.save(); this.rerender(); });
       });
 
     const box = containerEl.createDiv({ cls: "tpd-log" });
