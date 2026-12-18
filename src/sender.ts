@@ -1,7 +1,7 @@
 import { App, Notice } from "obsidian";
 import type { Channel, Owner, Plan, SendLogEntry, TaskPushSettings, TaskItem } from "./types";
 import { scanVault } from "./scanner";
-import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderSummary, findOwner } from "./render";
+import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderStatusList, renderSummary, findOwner } from "./render";
 import { sendAppMarkdown, sendGroupMarkdown } from "./dingtalk";
 import { normalizeName, parseHHMM, sleep } from "./util";
 
@@ -64,6 +64,7 @@ function managerOwner(settings: TaskPushSettings): Owner | undefined {
 function filterTasks(plan: Plan, tasks: TaskItem[]): TaskItem[] {
   const active = tasks.filter((t) => !t.cancelled);
   if (plan.type === "summary") return active;
+  if (plan.type === "status") return active.filter((t) => !t.completed);
   const open = active.filter((t) => !t.completed);
   if (plan.type === "overdue") return open.filter((t) => t.overdueDays > 0);
   return open;
@@ -116,6 +117,19 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
   const appChannels = pickChannels(settings, plan, "app");
   const allowDm = settings.mode === "B" && appChannels.length > 0;
 
+  if (groupChannels.length === 0 && appChannels.length === 0) {
+    report.skipped = "没有可用通道：计划绑定的通道已停用或未勾选，请到设置里检查";
+    log(settings, {
+      at: Date.now(),
+      plan: plan.name,
+      channel: "-",
+      target: "-",
+      ok: false,
+      message: "没有可用通道，未发送",
+    });
+    return report;
+  }
+
   const deliver = async (channel: Channel, target: string, title: string, text: string, at: { mobiles?: string[]; userIds?: string[] } = {}) => {
     if (opts.dryRun) {
       report.previews.push({ target: `${channel.name} → ${target}`, text });
@@ -151,6 +165,30 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
     }
     if (report.messages.length === 0 && report.previews.length === 0) {
       report.skipped = "没有可用通道";
+    }
+    return report;
+  }
+
+  // ---------- 状态清单（按文件/标题分组，标注状态与责任人） ----------
+  if (plan.type === "status") {
+    const listed = plan.unassigned === "ignore" ? tasks.filter((t) => t.owner) : tasks;
+    const rendered = renderStatusList(listed, ctx, plan.name, {
+      mentionStyle: settings.atStyle || "name",
+      owners: settings.owners,
+    });
+    if (rendered.count === 0) {
+      report.skipped = "没有符合条件的任务";
+      return report;
+    }
+    const mobiles = rendered.mentioned.length ? rendered.mentioned : undefined;
+    for (const ch of groupChannels) {
+      await deliver(ch, "群", plan.name, rendered.text, { mobiles });
+    }
+    if (plan.delivery !== "group" && allowDm) {
+      const mgr = managerOwner(settings);
+      if (mgr && mgr.userId) {
+        for (const ch of appChannels) await deliver(ch, mgr.name, plan.name, rendered.text, { userIds: [mgr.userId] });
+      }
     }
     return report;
   }

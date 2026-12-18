@@ -32,6 +32,7 @@ export function defaultSettings(): TaskPushSettings {
     owners: [],
     channels: [],
     ownerRules: [],
+    atStyle: "name",
     suffixOwner: true,
     plans: [defaultPlan("每日待办提醒", "assign", "09:30"), defaultPlan("每日汇总", "summary", "18:30")],
     quietHours: { enabled: true, start: "22:00", end: "08:00" },
@@ -61,6 +62,7 @@ export function mergeSettings(raw: Partial<TaskPushSettings> | null): TaskPushSe
     owners: raw.owners || [],
     channels: raw.channels || [],
     ownerRules: migrateRules(raw),
+    atStyle: raw.atStyle === "mobile" ? "mobile" : "name",
     suffixOwner: raw.suffixOwner !== false,
     plans: (raw.plans || base.plans).map((p) => ({
       ...defaultPlan(p.name, p.type, "09:30"),

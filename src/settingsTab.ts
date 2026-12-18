@@ -48,6 +48,17 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
+      .setName("群内 @ 显示形式")
+      .setDesc("姓名：正文写 @张三（好看，但可能不高亮）；手机号：正文写 @13800000000（钉钉必定高亮并通知）。")
+      .addDropdown((d) => {
+        d.addOption("name", "@姓名").addOption("mobile", "@手机号");
+        d.setValue(this.plugin.settings.atStyle || "name").onChange(async (v) => {
+          this.plugin.settings.atStyle = v as "name" | "mobile";
+          await this.save();
+        });
+      });
+
+    new Setting(containerEl)
       .setName("静默时段")
       .setDesc("该时段内定时任务不发送，顺延到结束后。手动触发不受限制。")
       .addToggle((t) => {
@@ -305,7 +316,10 @@ export class TaskPushSettingTab extends PluginSettingTab {
         t.setPlaceholder("名称").setValue(p.name).onChange(async (v) => { p.name = v; await this.save(); });
       });
       head.addDropdown((d) => {
-        d.addOption("summary", "汇总").addOption("assign", "未完成分派").addOption("overdue", "逾期提醒");
+        d.addOption("summary", "汇总")
+          .addOption("assign", "未完成分派（每人一条）")
+          .addOption("status", "状态清单（按文件分组）")
+          .addOption("overdue", "逾期提醒");
         d.setValue(p.type).onChange(async (v) => { p.type = v as Plan["type"]; await this.save(); });
       });
       head.addToggle((t) => {
@@ -394,16 +408,25 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-      const chSetting = new Setting(box)
-        .setName("使用通道")
-        .setDesc(s.channels.length ? "勾选参与该计划的通道" : "尚未配置通道");
+      const usable = s.channels.filter((c) => c.enabled && (p.channelIds.length === 0 || p.channelIds.includes(c.id)));
+      if (s.channels.length === 0) {
+        const warn = box.createEl("div", { text: "尚未配置通道，该计划无法发送" });
+        warn.style.color = "var(--text-error)";
+      } else if (usable.length === 0) {
+        const warn = box.createEl("div", { text: "没有可用通道：勾选的通道都已停用，该计划不会发送" });
+        warn.style.color = "var(--text-error)";
+      }
+      box.createEl("div", { text: "使用通道（不勾选表示所有启用通道）", cls: "setting-item-description" });
       s.channels.forEach((ch) => {
-        chSetting.addToggle((t) => {
-          t.setValue(p.channelIds.includes(ch.id)).onChange(async (v) => {
-            p.channelIds = v ? Array.from(new Set([...p.channelIds, ch.id])) : p.channelIds.filter((x) => x !== ch.id);
-            await this.save();
+        new Setting(box)
+          .setName(ch.name + (ch.enabled ? "" : "（已停用）"))
+          .addToggle((t) => {
+            t.setValue(p.channelIds.includes(ch.id)).onChange(async (v) => {
+              p.channelIds = v ? Array.from(new Set([...p.channelIds, ch.id])) : p.channelIds.filter((x) => x !== ch.id);
+              await this.save();
+              this.display();
+            });
           });
-        });
       });
 
       const actions = new Setting(box);

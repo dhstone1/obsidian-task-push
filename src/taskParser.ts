@@ -89,6 +89,7 @@ function cleanText(s: string): string {
     .replace(/[🔺⏫🔼🔽⏬🔁]/gu, "")
     .replace(/[📅📆⏳🛫✅]/gu, "")
     .replace(/@\{[^}]*\}/g, "")
+    .replace(/[\s\-–—_·:：]+$/u, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -106,6 +107,8 @@ export function parseFile(path: string, content: string, now: Date = new Date(),
   let inFence = false;
   let fenceMark = "";
   let inComment = false;
+  let heading: string | undefined;
+  let headingLevel: number | undefined;
   const baseLine = content.slice(0, offset).split("\n").length - 1;
 
   for (let i = 0; i < lines.length; i++) {
@@ -123,6 +126,13 @@ export function parseFile(path: string, content: string, now: Date = new Date(),
       if (inComment || comments.length > 0) continue;
     }
     if (inComment) continue;
+
+    const hm = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
+    if (hm) {
+      heading = hm[2].trim();
+      headingLevel = hm[1].length;
+      continue;
+    }
 
     const m = TASK_RE.exec(line);
     if (!m) continue;
@@ -168,6 +178,10 @@ export function parseFile(path: string, content: string, now: Date = new Date(),
       }
     }
     let mm = OWNER_TAG_RE.exec(rest);
+    if (suffixName) {
+      const esc = suffixName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      cleaned = cleaned.replace(new RegExp("^" + esc + "\\s*[-_—–]\\s*"), "").trim();
+    }
     if (mm) owners.push({ name: mm[1].trim(), src: "tag" });
     mm = OWNER_FIELD_RE.exec(rest);
     if (mm) owners.push({ name: mm[1].trim(), src: "field" });
@@ -196,8 +210,12 @@ export function parseFile(path: string, content: string, now: Date = new Date(),
     }
 
     const due = DUE_RE.exec(rest)?.[1];
-    const dueDate = due ? parseISODate(due) : null;
-    const overdueDays = !completed && !cancelled && dueDate ? Math.max(0, dayDiff(now, dueDate)) : 0;
+    const scheduled = SCHED_RE.exec(rest)?.[1];
+    const start = START_RE.exec(rest)?.[1];
+    const braceDate = /@\{(\d{4}-\d{2}-\d{2})\}/.exec(rest)?.[1];
+    const effDate = due || scheduled || start || braceDate;
+    const effDateObj = effDate ? parseISODate(effDate) : null;
+    const overdueDays = !completed && !cancelled && effDateObj ? Math.max(0, dayDiff(now, effDateObj)) : 0;
 
     tasks.push({
       file: path,
@@ -209,8 +227,11 @@ export function parseFile(path: string, content: string, now: Date = new Date(),
       completed,
       cancelled,
       due,
-      scheduled: SCHED_RE.exec(rest)?.[1],
-      start: START_RE.exec(rest)?.[1],
+      scheduled,
+      start,
+      effDate,
+      heading,
+      headingLevel,
       doneAt: DONE_RE.exec(rest)?.[1],
       priority: priorityOf(rest),
       tags,

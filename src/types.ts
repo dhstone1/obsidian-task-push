@@ -1,4 +1,4 @@
-export type PlanType = "summary" | "assign" | "overdue";
+export type PlanType = "summary" | "assign" | "overdue" | "status";
 export type DeliveryMode = "dm" | "group" | "both";
 export type ScopeMode = "vault" | "folder" | "tag";
 export type Priority = "highest" | "high" | "medium" | "low" | "lowest" | "none";
@@ -80,6 +80,7 @@ export interface TaskPushSettings {
   channels: Channel[];
   plans: Plan[];
   ownerRules: OwnerRule[];
+  atStyle: "name" | "mobile";
   folderOwners?: { path: string; owner: string }[];
   suffixOwner: boolean;
   quietHours: { enabled: boolean; start: string; end: string };
@@ -100,6 +101,9 @@ export interface TaskItem {
   due?: string;
   scheduled?: string;
   start?: string;
+  effDate?: string;
+  heading?: string;
+  headingLevel?: number;
   doneAt?: string;
   priority: Priority;
   tags: string[];

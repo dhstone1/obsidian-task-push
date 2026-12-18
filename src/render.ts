@@ -1,6 +1,6 @@
 import type { Owner, RenderContext, TaskItem } from "./types";
 import { PRIORITY_LABEL } from "./taskParser";
-import { fmtTime, truncate, todayISO } from "./util";
+import { dayDiff, fmtTime, normalizeName, parseISODate, truncate, todayISO } from "./util";
 
 function dueLabel(t: TaskItem, now: Date): string {
   if (!t.due) return "";
@@ -129,4 +129,120 @@ export function groupByOwner(tasks: TaskItem[]): Map<string, TaskItem[]> {
 export function findOwner(owners: Owner[], name: string): Owner | undefined {
   const k = name.trim().toLowerCase();
   return owners.find((o) => o.name.trim().toLowerCase() === k);
+}
+export type StatusLevel = "red" | "yellow" | "orange" | "gray";
+
+export const STATUS_META: Record<StatusLevel, { emoji: string; rank: number; label: string }> = {
+  red: { emoji: "🔴", rank: 0, label: "已逾期" },
+  yellow: { emoji: "🟡", rank: 1, label: "今天到期" },
+  orange: { emoji: "🟠", rank: 2, label: "7天内到期" },
+  gray: { emoji: "⚪", rank: 3, label: "无期限" },
+};
+
+function mmdd(s: string): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(s);
+  return m ? `${m[1]}-${m[2]}` : s;
+}
+
+export function statusLevelOf(t: TaskItem, now: Date): StatusLevel {
+  if (t.overdueDays > 0) return "red";
+  if (!t.effDate) return "gray";
+  const d = parseISODate(t.effDate);
+  if (!d) return "gray";
+  const diff = -dayDiff(d, now);
+  if (diff === 0) return "yellow";
+  if (diff > 0 && diff <= 7) return "orange";
+  return "gray";
+}
+
+export interface StatusItem {
+  task: TaskItem;
+  level: StatusLevel;
+  line: string;
+}
+
+export function buildStatusItem(t: TaskItem, now: Date, mentionStyle: "name" | "mobile" | "none" = "name", owner?: Owner): StatusItem {
+  const level = statusLevelOf(t, now);
+  const ownerName = t.owner || "未分配";
+  let mention = "";
+  if (mentionStyle === "name") mention = "@" + ownerName;
+  else if (mentionStyle === "mobile" && owner && owner.mobile) mention = "@" + owner.mobile;
+  else mention = ownerName;
+  const tail = "负责：" + mention;
+  let line = "";
+
+  if (level === "red") {
+    line = `${STATUS_META.red.emoji} ${t.text}（已逾期${mmdd(t.effDate || "")}，${tail}）`;
+  } else if (level === "yellow") {
+    line = `${STATUS_META.yellow.emoji} ${t.text} ${t.effDate}（今天到期，${tail}）`;
+  } else if (level === "orange") {
+    const d = parseISODate(t.effDate || "");
+    const days = d ? -dayDiff(d, now) : 0;
+    line = `${STATUS_META.orange.emoji} ${t.text} ${t.effDate}（还有${days}天到期，${tail}）`;
+  } else if (t.effDate) {
+    line = `${STATUS_META.gray.emoji} ${t.text} ${t.effDate}（${tail}）`;
+  } else {
+    line = `${STATUS_META.gray.emoji} ${t.text}（无期限，${tail}）`;
+  }
+  return { task: t, level, line };
+}
+
+function baseName(path: string): string {
+  const f = path.split("/").pop() || path;
+  return f.replace(/\.md$/i, "");
+}
+
+export interface StatusGroupResult {
+  text: string;
+  mentioned: string[];
+  count: number;
+}
+
+export function renderStatusList(
+  tasks: TaskItem[],
+  ctx: RenderContext,
+  title: string,
+  opts: { mentionStyle?: "name" | "mobile" | "none"; owners?: Owner[] } = {}
+): StatusGroupResult {
+  const mentionStyle = opts.mentionStyle || "name";
+  const owners = opts.owners || [];
+  const open = tasks.filter((t) => !t.completed && !t.cancelled && t.text.trim() !== "");
+
+  const groups = new Map<string, { heading: string; file: string; items: StatusItem[]; rank: number; order: number }>();
+  const mentioned = new Set<string>();
+  let order = 0;
+
+  for (const t of open) {
+    const file = baseName(t.file);
+    const heading = t.heading || "";
+    const key = heading ? `${heading}||${file}` : file;
+    const owner = owners.find((o) => normalizeName(o.name) === normalizeName(t.owner || "")) ;
+    const item = buildStatusItem(t, ctx.now, mentionStyle, owner);
+    if (owner && owner.mobile && t.owner) mentioned.add(owner.mobile);
+    if (!groups.has(key)) {
+      groups.set(key, { heading, file, items: [], rank: 9, order: order++ });
+    }
+    const g = groups.get(key)!;
+    g.items.push(item);
+    g.rank = Math.min(g.rank, STATUS_META[item.level].rank);
+  }
+
+  const sorted = [...groups.values()].sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.order - b.order));
+  for (const g of sorted) {
+    g.items.sort((a, b) => {
+      const r = STATUS_META[a.level].rank - STATUS_META[b.level].rank;
+      if (r !== 0) return r;
+      return (a.task.effDate || "9999").localeCompare(b.task.effDate || "9999");
+    });
+  }
+
+  const lines: string[] = [];
+  lines.push(`📡 ${title}（责任人提醒）（${todayISO(ctx.now)}）`);
+  for (const g of sorted) {
+    lines.push(g.heading ? `${g.heading}（${g.file}）` : g.file);
+    lines.push("");
+    for (const item of g.items) lines.push(`• ${item.line}`);
+  }
+
+  return { text: lines.join("\n"), mentioned: [...mentioned], count: open.length };
 }
