@@ -241,14 +241,17 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
     }
 
     let delivered = false;
+    const ownerUserId = owner?.userId;
+    const dmCapable = allowDm && Boolean(ownerUserId) && (appChannels.length > 0 || selfChannels.length > 0);
+    const dmWanted = plan.delivery !== "group" || groupChannels.length === 0;
 
-    if (plan.delivery !== "group" && allowDm && owner && owner.userId && (appChannels.length || selfChannels.length)) {
+    if (dmWanted && dmCapable && ownerUserId) {
       for (const ch of appChannels) {
-        await deliver(ch, name, "任务提醒", text, { userIds: [owner.userId] });
+        await deliver(ch, name, "任务提醒", text, { userIds: [ownerUserId] });
         delivered = true;
       }
       for (const ch of selfChannels) {
-        await deliver(ch, name, "任务提醒", text, { userIds: [owner.userId] });
+        await deliver(ch, name, "任务提醒", text, { userIds: [ownerUserId] });
         delivered = true;
       }
     }
@@ -265,20 +268,58 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
       }
     }
 
+    if (delivered && plan.delivery === "group" && groupChannels.length === 0) {
+      log(settings, {
+        at: Date.now(),
+        plan: plan.name,
+        channel: "-",
+        target: name,
+        ok: true,
+        message: "计划投递方式为「群内 @」，但所选通道不支持群发，已改为私聊发送",
+      });
+    }
+
     if (delivered) {
       sentCount++;
       settings.fingerprints[key] = Date.now();
+    } else if (!opts.dryRun) {
+      const why = !owner
+        ? "不在名册中"
+        : !owner.userId && !groupChannels.length
+          ? "缺少钉钉用户ID且无群通道"
+          : plan.delivery === "group" && groupChannels.length === 0
+            ? "通道不支持群发"
+            : "无可用的接收方式";
+      log(settings, { at: Date.now(), plan: plan.name, channel: "-", target: name, ok: false, message: "未发送：" + why });
     }
   }
 
   if (sentCount === 0 && report.messages.length === 0 && report.previews.length === 0) {
-    report.skipped = tasks.length === 0
-      ? "没有符合条件的任务"
-      : unassignedTasks.length === tasks.length
-        ? "全部任务未分配负责人，未发送（可在名册或规则中配置归属）"
-        : "全部被去重或静默跳过";
+    if (tasks.length === 0) {
+      report.skipped = "没有符合条件的任务";
+    } else if (unassignedTasks.length === tasks.length) {
+      report.skipped = "全部任务未分配负责人，未发送（可在名册或规则中配置归属）";
+    } else if (plan.delivery === "group" && groupChannels.length === 0) {
+      report.skipped = "投递方式为「群内 @」，但所选通道不含群机器人；个人账号/企业内部应用只能私聊。请改投递方式或勾选群通道";
+    } else if (!allowDm && groupChannels.length === 0) {
+      report.skipped = "没有可用的通道：请检查通道是否启用、计划是否勾选";
+    } else {
+      const missing = groupedNamesWithoutUser(settings, grouped);
+      report.skipped = missing.length
+        ? "私聊需要钉钉用户ID，以下负责人缺失：" + missing.join("、")
+        : "全部被去重或静默跳过（去重时长 " + settings.dedupeHours + " 小时）";
+    }
   }
   return report;
+}
+
+function groupedNamesWithoutUser(settings: TaskPushSettings, grouped: Map<string, TaskItem[]>): string[] {
+  const out: string[] = [];
+  for (const name of grouped.keys()) {
+    const o = findOwner(settings.owners, name);
+    if (!o || !o.userId) out.push(name);
+  }
+  return out;
 }
 
 export function summarizeReport(r: RunReport): string {
