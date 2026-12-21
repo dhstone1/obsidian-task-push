@@ -1,7 +1,7 @@
 {
   "id": "task-push-dingtalk",
   "name": "Task Push (DingTalk)",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "minAppVersion": "1.5.0",
   "description": "Summarize tasks on a schedule and push them to DingTalk, as a group bot or a private app robot.",
   "author": "WoWo",
