@@ -177,6 +177,15 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       })
       .addButton((b) => {
+        b.setButtonText("补全 userId").onClick(async () => {
+          b.setDisabled(true);
+          const res = await this.plugin.autofillUserIds();
+          b.setDisabled(false);
+          new Notice(res);
+          this.rerender();
+        });
+      })
+      .addButton((b) => {
         b.setButtonText("导出 CSV").onClick(async () => {
           const path = "_taskpush/roster.csv";
           if (!(await this.app.vault.adapter.exists("_taskpush"))) await this.app.vault.adapter.mkdir("_taskpush");

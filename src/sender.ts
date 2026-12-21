@@ -2,7 +2,7 @@ import { App } from "obsidian";
 import type { Channel, Owner, Plan, SendLogEntry, TaskPushSettings, TaskItem } from "./types";
 import { scanVault } from "./scanner";
 import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderStatusList, renderSummary, findOwner } from "./render";
-import { sendAppMarkdown, sendGroupMarkdown } from "./dingtalk";
+import { resolveUserIdByMobile, sendAppMarkdown, sendGroupMarkdown } from "./dingtalk";
 import { dwsSendMarkdown } from "./dws";
 import { normalizeName, parseHHMM, sleep } from "./util";
 
@@ -207,6 +207,7 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
   }
 
   // ---------- 按人分派 / 逾期 ----------
+  await autofillUserIds(app, settings, tasks, appChannels, report);
   const grouped = groupByOwner(tasks);
   const unassignedName = "__unassigned__";
   const unassignedTasks = grouped.get(unassignedName) || [];
@@ -320,6 +321,48 @@ function groupedNamesWithoutUser(settings: TaskPushSettings, grouped: Map<string
     if (!o || !o.userId) out.push(name);
   }
   return out;
+}
+
+async function autofillUserIds(
+  app: App,
+  settings: TaskPushSettings,
+  tasks: TaskItem[],
+  appChannels: Channel[],
+  report: RunReport
+): Promise<void> {
+  const needed = new Set(tasks.map((t) => t.owner).filter((n): n is string => Boolean(n)));
+  if (needed.size === 0) return;
+  const ch = appChannels[0];
+  if (!ch) return;
+
+  for (const owner of settings.owners) {
+    if (!needed.has(owner.name)) continue;
+    if (owner.userId) continue;
+    const mobile = (owner.mobile || "").trim();
+    if (!mobile) continue;
+    const res = await resolveUserIdByMobile(ch, mobile);
+    if (res.ok && res.userId) {
+      owner.userId = res.userId;
+      log(settings, {
+        at: Date.now(),
+        plan: report.planName,
+        channel: ch.name,
+        target: owner.name,
+        ok: true,
+        message: "已用手机号 " + mobile + " 自动补全 userId",
+      });
+    } else {
+      log(settings, {
+        at: Date.now(),
+        plan: report.planName,
+        channel: ch.name,
+        target: owner.name,
+        ok: false,
+        message: "手机号补全 userId 失败：" + (res.message || "未知原因"),
+      });
+    }
+  }
+  await Promise.resolve(app);
 }
 
 export function summarizeReport(r: RunReport): string {

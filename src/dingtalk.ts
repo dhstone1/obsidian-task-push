@@ -121,6 +121,33 @@ export async function getAppToken(ch: Channel): Promise<string> {
   return data.accessToken;
 }
 
+export async function resolveUserIdByMobile(ch: Channel, mobile: string): Promise<{ ok: boolean; userId?: string; message?: string }> {
+  const m = (mobile || "").trim();
+  if (!m) return { ok: false, message: "手机号为空" };
+  if (!ch.clientId || !ch.clientSecret) return { ok: false, message: "缺少企业内部应用的 Client ID / Secret" };
+  try {
+    const token = await getAppToken(ch);
+    const res = await requestUrl({
+      url: "https://oapi.dingtalk.com/topapi/v2/user/getbymobile?access_token=" + encodeURIComponent(token),
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobile: m, support_exclusive_account_search: true }),
+      throw: false,
+    });
+    const data = res.json as {
+      errcode?: number;
+      errmsg?: string;
+      result?: { userid?: string; name?: string };
+    };
+    if (data && data.errcode === 0 && data.result && data.result.userid) {
+      return { ok: true, userId: data.result.userid };
+    }
+    return { ok: false, message: explainCode(data?.errcode ?? res.status, data?.errmsg) };
+  } catch (e) {
+    return { ok: false, message: "查询失败：" + String(e instanceof Error ? e.message : e) };
+  }
+}
+
 export async function sendAppMarkdown(ch: Channel, userIds: string[], title: string, text: string): Promise<SendResult> {
   if (!userIds.length) return { ok: false, code: "no-receiver", message: "没有可用的钉钉用户ID" };
   try {

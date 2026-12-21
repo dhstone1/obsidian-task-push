@@ -7,6 +7,7 @@ import type { RunReport } from "./sender";
 import { describeSchedule, lastScheduledAt, nextScheduledAt } from "./schedule";
 import { testChannel } from "./dingtalk";
 import { dwsIdentity, dwsInstalled } from "./dws";
+import { resolveUserIdByMobile } from "./dingtalk";
 import { PreviewModal } from "./modals";
 import { fmtDateTime } from "./util";
 
@@ -157,6 +158,27 @@ export default class TaskPushPlugin extends Plugin {
     const id = await dwsIdentity();
     if (!id.authenticated) return "钉钉 CLI 未登录，请在终端执行 dws auth login";
     return "已登录：" + (id.userName || id.userId) + "（" + (id.corpName || "-") + "）";
+  }
+
+  async autofillUserIds(): Promise<string> {
+    const app = this.settings.channels.find((c) => c.type === "app" && c.enabled && c.clientId && c.clientSecret);
+    const targets = this.settings.owners.filter((o) => !o.userId && (o.mobile || "").trim());
+    if (targets.length === 0) return "没有需要补全的人员（都已填写 userId 或缺少手机号）";
+    if (!app) return "需要先在「钉钉通道」启用一个企业内部应用通道（用于查手机号）";
+
+    let ok = 0;
+    const failed: string[] = [];
+    for (const o of targets) {
+      const res = await resolveUserIdByMobile(app, o.mobile || "");
+      if (res.ok && res.userId) {
+        o.userId = res.userId;
+        ok++;
+      } else {
+        failed.push(o.name + "（" + (res.message || "失败") + "）");
+      }
+    }
+    if (ok) await this.saveSettings();
+    return "补全成功 " + ok + " 人" + (failed.length ? "；失败：" + failed.join("、") : "");
   }
 
   async testChannelById(id: string): Promise<SendResult> {
