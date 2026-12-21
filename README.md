@@ -5,7 +5,8 @@ Push your Obsidian tasks to DingTalk on a schedule — either to a group bot, or
 - **Scheduled digests**: daily / weekly / cron, summarizing totals, completed and overdue tasks
 - **Per-owner dispatch**: one message per person, starting with their name
 - **Status list**: tasks grouped by file and heading, marked 🔴 overdue / 🟡 due today / 🟠 due in 7 days / ⚪ no due date, with the owner
-- **Two DingTalk channels**: group webhook (with HMAC signing) and enterprise app robot for direct messages
+- **Three DingTalk channels**: group webhook (with HMAC signing), enterprise app robot, or your own DingTalk account via the DingTalk CLI
+- **Send as yourself** (optional): with the DingTalk CLI installed and logged in, messages arrive from your own account instead of a bot
 - **Owner detection**: inline `#owner/name`, trailing `@name`, file tags, or folder rules
 - **Customizable templates** with `{{placeholders}}`
 - **Desktop only**: scheduled delivery needs Obsidian running

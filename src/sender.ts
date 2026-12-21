@@ -3,6 +3,7 @@ import type { Channel, Owner, Plan, SendLogEntry, TaskPushSettings, TaskItem } f
 import { scanVault } from "./scanner";
 import { groupByOwner, renderOwnerDigest, renderOverdueDigest, renderStatusList, renderSummary, findOwner } from "./render";
 import { sendAppMarkdown, sendGroupMarkdown } from "./dingtalk";
+import { dwsSendMarkdown } from "./dws";
 import { normalizeName, parseHHMM, sleep } from "./util";
 
 export interface MessageOutcome {
@@ -46,7 +47,7 @@ export function inQuietHours(settings: TaskPushSettings, now: Date): boolean {
   return sv < ev ? cur >= sv && cur < ev : cur >= sv || cur < ev;
 }
 
-function pickChannels(settings: TaskPushSettings, plan: Plan, type: "group" | "app"): Channel[] {
+function pickChannels(settings: TaskPushSettings, plan: Plan, type: "group" | "app" | "self"): Channel[] {
   const all = settings.channels.filter((c) => c.enabled);
   const scoped = plan.channelIds && plan.channelIds.length ? all.filter((c) => plan.channelIds.includes(c.id)) : all;
   return scoped.filter((c) => c.type === type);
@@ -115,9 +116,10 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
   const ctx = { now, vaultName: app.vault.getName() };
   const groupChannels = pickChannels(settings, plan, "group");
   const appChannels = pickChannels(settings, plan, "app");
-  const allowDm = settings.mode === "B" && appChannels.length > 0;
+  const selfChannels = pickChannels(settings, plan, "self");
+  const allowDm = settings.mode === "B" && (appChannels.length > 0 || selfChannels.length > 0);
 
-  if (groupChannels.length === 0 && appChannels.length === 0) {
+  if (groupChannels.length === 0 && appChannels.length === 0 && selfChannels.length === 0) {
     report.skipped = "没有可用通道：计划绑定的通道已停用或未勾选，请到设置里检查";
     log(settings, {
       at: Date.now(),
@@ -137,7 +139,9 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
     }
     const res = channel.type === "group"
       ? await sendGroupMarkdown(channel, title, text, at)
-      : await sendAppMarkdown(channel, at.userIds || [], title, text);
+      : channel.type === "self"
+        ? await dwsSendMarkdown((at.userIds || [])[0] || "", text, channel.aiTag === true)
+        : await sendAppMarkdown(channel, at.userIds || [], title, text);
     report.messages.push({ channel: channel.name, target, ok: res.ok, code: res.code, message: res.message });
     log(settings, { at: Date.now(), plan: plan.name, channel: channel.name, target, ok: res.ok, code: res.code, message: res.message });
     const gap = Math.max(0, settings.sendIntervalMs || 0);
@@ -163,6 +167,7 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
       const mgr = managerOwner(settings);
       if (mgr && mgr.userId) {
         for (const ch of appChannels) await deliver(ch, mgr.name, plan.name, text, { userIds: [mgr.userId] });
+        for (const ch of selfChannels) await deliver(ch, mgr.name, plan.name, text, { userIds: [mgr.userId] });
       } else if (!wantsGroup && groupChannels.length) {
         for (const ch of groupChannels) await deliver(ch, "群（未配置管理者，已降级）", plan.name, text);
       }
@@ -195,6 +200,7 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
       const mgr = managerOwner(settings);
       if (mgr && mgr.userId) {
         for (const ch of appChannels) await deliver(ch, mgr.name, plan.name, rendered.text, { userIds: [mgr.userId] });
+        for (const ch of selfChannels) await deliver(ch, mgr.name, plan.name, rendered.text, { userIds: [mgr.userId] });
       }
     }
     return report;
@@ -236,8 +242,12 @@ export async function runPlan(app: App, settings: TaskPushSettings, plan: Plan, 
 
     let delivered = false;
 
-    if (plan.delivery !== "group" && allowDm && owner && owner.userId && appChannels.length) {
+    if (plan.delivery !== "group" && allowDm && owner && owner.userId && (appChannels.length || selfChannels.length)) {
       for (const ch of appChannels) {
+        await deliver(ch, name, "任务提醒", text, { userIds: [owner.userId] });
+        delivered = true;
+      }
+      for (const ch of selfChannels) {
         await deliver(ch, name, "任务提醒", text, { userIds: [owner.userId] });
         delivered = true;
       }

@@ -1,4 +1,5 @@
 import { requestUrl } from "obsidian";
+import { dwsSelfTest } from "./dws";
 import type { Channel, SendResult } from "./types";
 
 const tokenCache = new Map<string, { token: string; expireAt: number }>();
@@ -160,6 +161,9 @@ export async function testChannel(ch: Channel, testUserIds: string[] = []): Prom
       return { ok: false, code: "no-receiver", message: "企业内部应用需要至少一个人填好了「钉钉用户ID」作为测试接收人" };
     }
     return sendAppMarkdown(ch, [uid], title, text);
+  }
+  if (ch.type === "self") {
+    return await dwsSelfTest(ch.aiTag === true);
   }
   return { ok: false, code: "unknown", message: "未知通道类型" };
 }

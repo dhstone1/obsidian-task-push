@@ -294,7 +294,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     new Setting(containerEl)
       .setName("钉钉通道")
-      .setDesc("群机器人：Webhook + 可选加签。企业内部应用：Client ID / Secret / robotCode。")
+      .setDesc("群机器人：Webhook + 可选加签。企业内部应用：Client ID / Secret / robotCode。个人账号：用本机登录的钉钉 CLI 以你本人身份发送。")
       .addButton((b) => {
         b.setButtonText("新增通道").onClick(async () => {
           s.channels.push(defaultChannel());
@@ -311,9 +311,9 @@ export class TaskPushSettingTab extends PluginSettingTab {
         t.setPlaceholder("名称").setValue(ch.name).onChange(async (v) => { ch.name = v; await this.save(); });
       });
       head.addDropdown((d) => {
-        d.addOption("group", "群机器人").addOption("app", "企业内部应用");
+        d.addOption("group", "群机器人").addOption("app", "企业内部应用").addOption("self", "个人账号（钉钉 CLI）");
         d.setValue(ch.type).onChange(async (v) => {
-          ch.type = v as "group" | "app";
+          ch.type = v as "group" | "app" | "self";
           await this.save();
           this.rerender();
         });
@@ -333,6 +333,23 @@ export class TaskPushSettingTab extends PluginSettingTab {
         b.setButtonText("删除").onClick(async () => { s.channels.splice(idx, 1); await this.save(); this.rerender(); });
       });
 
+      if (ch.type === "self") {
+        new Setting(box)
+          .setName("AI 角标")
+          .setDesc("开启后消息带「AI 发送」标记；关闭则看起来与手动发送一致。")
+          .addToggle((t) => {
+            t.setValue(ch.aiTag === true).onChange(async (v) => { ch.aiTag = v; await this.save(); });
+          });
+        const hint = box.createDiv({ cls: "setting-item-description" });
+        hint.setText("使用本机已登录的钉钉账号发送，收件人取「人员名册」里的钉钉用户ID。需先安装并登录钉钉 CLI。");
+        new Setting(box)
+          .addButton((b) => {
+            b.setButtonText("检查 CLI 状态").onClick(async () => {
+              const st2 = await this.plugin.dwsStatus();
+              new Notice(st2);
+            });
+          });
+      }
       if (ch.type === "group") {
         new Setting(box).setName("Webhook").addText((t) => {
           t.setPlaceholder("https://oapi.dingtalk.com/robot/send?access_token=...")

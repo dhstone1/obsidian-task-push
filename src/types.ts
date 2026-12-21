@@ -22,7 +22,8 @@ export interface OwnerRule {
 export interface Channel {
   id: string;
   name: string;
-  type: "group" | "app";
+  type: "group" | "app" | "self";
+  aiTag?: boolean;
   webhook?: string;
   secret?: string;
   keyword?: string;

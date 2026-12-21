@@ -6,6 +6,7 @@ import { inQuietHours, runPlan, summarizeReport } from "./sender";
 import type { RunReport } from "./sender";
 import { describeSchedule, lastScheduledAt, nextScheduledAt } from "./schedule";
 import { testChannel } from "./dingtalk";
+import { dwsIdentity, dwsInstalled } from "./dws";
 import { PreviewModal } from "./modals";
 import { fmtDateTime } from "./util";
 
@@ -149,6 +150,13 @@ export default class TaskPushPlugin extends Plugin {
       ? report.previews.map((x) => "【" + x.target + "】\n" + x.text).join("\n\n————\n\n")
       : "没有可预览内容。" + (report.skipped || "");
     new PreviewModal(this.app, "预览 · " + plan.name + "（" + report.taskCount + " 条任务）", text).open();
+  }
+
+  async dwsStatus(): Promise<string> {
+    if (!dwsInstalled()) return "未检测到钉钉 CLI（dws），请先执行 npm install -g dingtalk-workspace-cli";
+    const id = await dwsIdentity();
+    if (!id.authenticated) return "钉钉 CLI 未登录，请在终端执行 dws auth login";
+    return "已登录：" + (id.userName || id.userId) + "（" + (id.corpName || "-") + "）";
   }
 
   async testChannelById(id: string): Promise<SendResult> {
