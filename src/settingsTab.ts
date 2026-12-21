@@ -47,6 +47,21 @@ export class TaskPushSettingTab extends PluginSettingTab {
     await this.plugin.saveSettings();
   }
 
+  private collapsed = new Map<string, boolean>();
+
+  /** 可折叠分区：返回折叠体内的容器 */
+  private section(host: HTMLElement, title: string, opts: { badge?: string; open?: boolean } = {}): HTMLElement {
+    const key = title;
+    if (!this.collapsed.has(key)) this.collapsed.set(key, !(opts.open === true));
+    const details = host.createEl("details", { cls: "tpd-section" });
+    details.open = !this.collapsed.get(key);
+    const summary = details.createEl("summary", { cls: "tpd-summary" });
+    summary.createSpan({ text: title, cls: "tpd-summary-title" });
+    if (opts.badge) summary.createSpan({ text: opts.badge, cls: "tpd-badge" });
+    details.addEventListener("toggle", () => this.collapsed.set(key, !details.open));
+    return details.createDiv({ cls: "tpd-section-body" });
+  }
+
   /** 找到设置页真正的滚动容器 */
   private findScrollHost(): HTMLElement | null {
     let el: HTMLElement | null = this.containerEl;
@@ -66,9 +81,11 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderBasic(): void {
     const { containerEl } = this;
-    new Setting(containerEl).setName("基础设置").setHeading();
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
+    sec = this.section(secHost, "基础设置", { open: true });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("能力模式")
       .setDesc("A：仅群机器人（无需管理员）。B：群机器人 + 企业内部应用（可私聊、可精确 @）。")
       .addDropdown((d) => {
@@ -79,7 +96,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("群内 @ 显示形式")
       .setDesc("姓名：正文写 @张三（好看，但可能不高亮）；手机号：正文写 @13800000000（钉钉必定高亮并通知）。")
       .addDropdown((d) => {
@@ -90,7 +107,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("静默时段")
       .setDesc("该时段内定时任务不发送，顺延到结束后。手动触发不受限制。")
       .addToggle((t) => {
@@ -112,7 +129,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("去重时长（小时）")
       .setDesc("同一计划、同一接收人、同样任务集合在该时长内不重复发送。0 表示关闭。")
       .addText((t) => {
@@ -122,7 +139,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("发送间隔（毫秒）")
       .setDesc("逐条发送之间的间隔，避免触发钉钉限流，建议 2000。")
       .addText((t) => {
@@ -135,10 +152,12 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderRoster(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl).setName("人员名册").setHeading();
+    sec = this.section(secHost, "人员名册", { open: true, badge: this.plugin.settings.owners.length + " 人" });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("名册管理")
       .setDesc(`当前 ${s.owners.length} 人。姓名需与任务中 #owner/姓名 一致；姓名填 * 表示兜底/管理者接收人。`)
       .addButton((b) => {
@@ -166,7 +185,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    const table = containerEl.createDiv();
+    const table = sec.createDiv();
     table.createDiv({ text: "姓名 ｜ 手机号 ｜ 钉钉用户ID ｜ 部门 ｜ 启用", cls: "setting-item-description" });
 
     s.owners.forEach((o, idx) => {
@@ -191,14 +210,16 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderOwnerRules(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl).setName("负责人识别规则").setHeading();
-    containerEl.createEl("p", {
+    sec = this.section(secHost, "负责人识别规则", { open: false, badge: this.plugin.settings.ownerRules.length + " 条" });
+    sec.createEl("p", {
       text: "识别顺序：行内标记（#owner/姓名、[owner:: 姓名]、👤姓名）→ 行尾（@姓名、负责人：姓名）→ frontmatter owner → 文件标签规则 → 文件夹规则。命中即停止。",
       cls: "setting-item-description",
     });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("识别行尾负责人")
       .setDesc("任务末尾写 @刘斌 或 负责人：刘斌 时自动归属，且姓名需在名册中。")
       .addToggle((t) => {
@@ -208,7 +229,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    new Setting(sec)
       .setName("按文件夹 / 文件标签分人")
       .setDesc("同名冲突时，路径更长的文件夹规则优先；文件夹规则整体优先于标签规则。")
       .addButton((b) => {
@@ -220,7 +241,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
 
     s.ownerRules.forEach((rule, idx) => {
-      const row = containerEl.createDiv({ cls: "tpd-row" });
+      const row = sec.createDiv({ cls: "tpd-row" });
       const typeSel = row.createEl("select");
       const optFolder = typeSel.createEl("option", { text: "文件夹", value: "folder" });
       const optTag = typeSel.createEl("option", { text: "文件标签", value: "tag" });
@@ -249,14 +270,16 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderTemplates(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl).setName("消息模板").setHeading();
-    containerEl.createEl("p", {
+    sec = this.section(secHost, "消息模板", { open: false, badge: "5 项" });
+    sec.createEl("p", {
       text: "用 {{占位符}} 拼装正文。留空占位符会被替换成空字符串，多余空行自动合并。",
       cls: "setting-item-description",
     });
 
-    const docs = containerEl.createDiv({ cls: "tpd-log" });
+    const docs = sec.createDiv({ cls: "tpd-log" });
     for (const p of PLACEHOLDERS) {
       docs.createDiv({ text: p.key + "  " + p.desc + "  （" + p.where + "）" });
     }
@@ -270,7 +293,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
     ];
 
     for (const [key, label, desc] of items) {
-      const setting = new Setting(containerEl).setName(label).setDesc(desc);
+      const setting = new Setting(sec).setName(label).setDesc(desc);
       setting.addButton((b) => {
         b.setButtonText("恢复默认").onClick(async () => {
           s.templates[key] = DEFAULT_TEMPLATES[key];
@@ -278,7 +301,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
           this.rerender();
         });
       });
-      const area = containerEl.createEl("textarea", { cls: "tpd-preview" });
+      const area = sec.createEl("textarea", { cls: "tpd-preview" });
       area.rows = key === "footer" ? 2 : 8;
       area.addClass("tpd-full");
       area.value = s.templates[key];
@@ -291,9 +314,11 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderChannels(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl)
-      .setName("钉钉通道")
+    sec = this.section(secHost, "钉钉通道", { open: false, badge: this.plugin.settings.channels.length + " 个" });
+    new Setting(sec)
       .setDesc("群机器人：Webhook + 可选加签。企业内部应用：Client ID / Secret / robotCode。个人账号：用本机登录的钉钉 CLI 以你本人身份发送。")
       .addButton((b) => {
         b.setButtonText("新增通道").onClick(async () => {
@@ -304,7 +329,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
 
     s.channels.forEach((ch, idx) => {
-      const box = containerEl.createDiv();
+      const box = sec.createDiv();
       box.addClass("tpd-box");
       const head = new Setting(box).setName("通道 " + (idx + 1));
       head.addText((t) => {
@@ -380,9 +405,11 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderPlans(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl)
-      .setName("推送计划")
+    sec = this.section(secHost, "推送计划", { open: true, badge: this.plugin.settings.plans.length + " 个" });
+    new Setting(sec)
       .setDesc("汇总：发统计；分派：按负责人发未完成；逾期：只发逾期。")
       .addButton((b) => {
         b.setButtonText("新增计划").onClick(async () => {
@@ -393,7 +420,7 @@ export class TaskPushSettingTab extends PluginSettingTab {
       });
 
     s.plans.forEach((p, idx) => {
-      const box = containerEl.createDiv();
+      const box = sec.createDiv();
       box.addClass("tpd-box");
 
       const head = new Setting(box).setName("计划 " + (idx + 1));
@@ -558,15 +585,17 @@ export class TaskPushSettingTab extends PluginSettingTab {
 
   private renderLogs(): void {
     const { containerEl } = this;
+    const secHost = containerEl;
+    let sec: HTMLElement = secHost;
     const s = this.plugin.settings;
-    new Setting(containerEl)
-      .setName("发送日志")
+    sec = this.section(secHost, "发送日志", { open: false, badge: this.plugin.settings.logs.length + " 条" });
+    new Setting(sec)
       .setDesc("最近 50 条")
       .addButton((b) => {
         b.setButtonText("清空").onClick(async () => { s.logs = []; await this.save(); this.rerender(); });
       });
 
-    const box = containerEl.createDiv({ cls: "tpd-log" });
+    const box = sec.createDiv({ cls: "tpd-log" });
     if (s.logs.length === 0) {
       box.createDiv({ text: "暂无记录" });
       return;

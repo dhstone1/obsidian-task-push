@@ -1,6 +1,6 @@
 {
   "name": "obsidian-task-push",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Obsidian 任务提醒推送插件（钉钉）：定时汇总任务并按负责人推送到钉钉群或私聊",
   "main": "main.js",
   "scripts": {
