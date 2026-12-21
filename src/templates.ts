@@ -82,10 +82,22 @@ export function applyTemplate(tpl: string, vars: Record<string, string>): string
     const v = vars[key];
     return v === undefined ? "" : v;
   });
-  return out
+  const normalized = out
     .split("\n")
     .map((line) => line.replace(/\s+$/, ""))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  return hardenLineBreaks(normalized);
+}
+
+/**
+ * 钉钉的 Markdown 渲染会忽略单个换行，导致条目挤成一行。
+ * 给每个非空行补两个行尾空格（Markdown 强制换行），保证逐行显示。
+ */
+export function hardenLineBreaks(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => (line.trim() === "" ? "" : line + "  "))
+    .join("\n");
 }
